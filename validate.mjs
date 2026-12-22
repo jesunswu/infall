@@ -3,6 +3,9 @@ import {sampleShot,criticalCos} from './shot.js';
 import {createGeodesics} from './geodesic.js';
 import {createSuit} from './suit.js';
 import {Vector3} from 'three';
+import {joint} from './articulation.js';
+import {properShot} from './proper.js';
+import {modes} from './modes.js';
 
 // Checks the clock, tetrad and angular boundaries over the whole shot.
 assert(Math.abs(criticalCos(2)-23/31)<1e-13);
@@ -151,3 +154,80 @@ for(const t of [0,20,38.5,46.8,57,62,69,76.5,80]){
 }
 assert(!sampleShot(46.8).basis.equals(sampleShot(46.8,16/9,'original').basis));
 console.log('Suit pose checks passed.',{count,maxBendDegrees:180*maxBend/Math.PI});
+
+// Catch open elbow rings, shoulder drift, overextension, and overlapping
+// bends even when the original forward-facing camera cannot see the area.
+function checkPanel(g) {
+  const p=g.attributes.position, end=joint.forearm+joint.upperPattern+joint.capX-joint.socketX;
+  let columns=1;
+  while(columns<p.count&&p.getY(columns)===p.getY(0))columns++;
+  const rings=[];
+  for(let i=0;i<p.count&&-p.getY(i)>.048;i+=columns) {
+    const a=new Vector3().fromBufferAttribute(p,i);
+    const b=new Vector3().fromBufferAttribute(p,i+columns-1);
+    assert(a.distanceTo(b)<1e-6,'Split sleeve seam');
+    const s=-a.y;
+    assert(!rings.length||s>rings.at(-1));
+    rings.push(s);
+    for(let j=i;j<i+columns;j++) {
+      const r=Math.hypot(p.getX(j),p.getZ(j));
+      assert(r<(s>.45?joint.shoulderRadius:joint.elbowRadius),'Fold exceeds bend radius');
+    }
+  }
+  assert(Math.abs(rings.at(-1)-end)<1e-6);
+  // Count faces bridging each consecutive pair of rings.
+  const bridges=new Uint32Array(rings.length-1);
+  const ids=g.index.array;
+  for(let i=0;i<ids.length;i+=3) {
+    const a=Math.floor(ids[i]/columns), b=Math.floor(ids[i+1]/columns), c=Math.floor(ids[i+2]/columns);
+    const row=Math.min(a,b,c);
+    if(row>=rings.length)continue;
+    assert.equal(Math.max(a,b,c),row+1);
+    bridges[row]++;
+  }
+  assert(bridges.every(n=>n===2*(columns-1)),'Open panel in articulated sleeve');
+}
+const seen=new Set();
+let limbs=0,spacing=1,armError=0;
+const inspect={setRenderTarget(){},clear(){},render(scene){
+  for(let i=0;i<2;i++){
+    const root=scene.children[i],sign=i?1:-1;
+    const sleeve=root.children[1],cloth=sleeve.getObjectByName('cloth');
+    assert.equal(root.children.length,2);
+    if(!seen.has(cloth)){
+      seen.add(cloth);
+      assert(!cloth.material.transparent);
+      checkPanel(cloth.geometry);
+    }
+    const {wrist,elbow,shoulder}=root.userData.ik;
+    armError=Math.max(armError,Math.abs(wrist.distanceTo(elbow)-joint.forearm),
+      Math.abs(shoulder.distanceTo(elbow)-joint.upper));
+    const {armLine,armExit,setbacks}=cloth.material.uniforms;
+    const u=armLine.value, d=setbacks.value;
+    assert(joint.forearm-d.x>.17,'Bend reaches cuff hardware');
+    const straight=u.w-d.x-d.y;
+    spacing=Math.min(spacing,straight);
+    assert(straight>0,'Elbow and shoulder arcs overlap');
+    assert(joint.capX-d.y>joint.socketX,'Shoulder curve crosses socket');
+    const end=new Vector3(u.x,u.y,u.z).multiplyScalar(u.w);
+    end.y-=joint.forearm;
+    end.addScaledVector(armExit.value,joint.capX-joint.socketX).applyQuaternion(sleeve.quaternion).add(wrist);
+    assert(end.distanceTo(new Vector3(sign*joint.socketX,joint.capY,joint.capZ))<1e-7,'Sleeve detached from yoke');
+    limbs++;
+  }
+}};
+for(const [m,segments] of [
+  [modes[0],[[0,80]]],
+  [modes[2],[[110,129],[369,383],[567,586],[615,642],[813,845.23]]],
+  [modes[4],[[270,292],[1099,1116],[1451,1476],[2420,2439],[3255,3276],[3984,4000],[5236,5256]]]
+]){
+  for(const [start,stop] of segments)for(let k=0;k/12<=stop-start;k++){
+    for(const a of [16/9,.46,1]) {
+      const t=start+k/12,direction={yaw:k%2?1.05:-1.05,pitch:-.665};
+      const shot=m.clock==='classic'?sampleShot(t,a,m.view,direction):properShot(t,a,m,direction);
+      assert(suit.draw(inspect,shot,720*a,720,0,0));
+    }
+  }
+}
+assert(armError<1e-7);
+console.log('Continuous sleeves and shoulder sockets passed.',{limbs,minStraightLength:spacing,armError});

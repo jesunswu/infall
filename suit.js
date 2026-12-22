@@ -1,9 +1,10 @@
 import {
   Group, Scene, Vector3, Vector4, Matrix4, Euler, Quaternion, PerspectiveCamera, GLSL3, RawShaderMaterial,
-  WebGLRenderTarget, HalfFloatType, LinearFilter, NoBlending, NormalBlending, Mesh, LatheGeometry, Vector2, Float32BufferAttribute
+  WebGLRenderTarget, HalfFloatType, LinearFilter, NoBlending, Mesh, LatheGeometry, Vector2
 } from 'three';
 import {makeGlove} from './glove.js';
 import {makeSleeve} from './sleeve.js';
+import {createArticulation,bendShader,joint} from './articulation.js';
 import {smooth} from './shot.js';
 import {properPose,padPlane,padCentre} from './properBody.js';
 import {lowerArm} from './gaze.js';
@@ -16,6 +17,9 @@ uniform int slot;
 in vec3 position,normal;
 in vec2 uv;
 in vec2 grades;
+#ifdef SLEEVE
+${bendShader}
+#endif
 #ifdef GLOVE
 in vec4 rig;
 uniform mat4 bones[16];
@@ -105,6 +109,9 @@ void main(){
     matID=int(grades.x+.5);
   #else
     matID=slot;
+    #ifdef SLEEVE
+      articulate(p,n,ambient);
+    #endif
     if(ambient<=0.)ambient=1.;
   #endif
   P=(modelViewMatrix*vec4(p,1.)).xyz;
@@ -118,9 +125,6 @@ precision highp int;
 uniform vec3 hot,ice,bounce;
 uniform float flux,blueShift;
 uniform sampler2D wrinkles;
-#ifdef UPPER
-uniform float jointMix;
-#endif
 in vec3 N,P;
 #ifdef PROPER_BODY
 #ifdef GLOVE
@@ -217,9 +221,6 @@ void main(){
   l+=.085*rim*vec3(.69,.83,1.)*(.4+metal);
   float ao=clamp(ambient,.1,1.);
   frag=vec4(flux*l*ao*ao,1.);
-  #ifdef UPPER
-  frag.a=jointMix;
-  #endif
 }`;
 
 // Each take begins and ends out of frame. Wrist position is in metres from
@@ -341,80 +342,35 @@ for(const side of [-1,1]){
   });
 }
 
-// Complete the part of the pressure suit outside the authored framing.
-// Local +Y runs from the elbow to the shoulder. A padded elbow cap overlaps
-// the forearm, then a concertina section and restraint ring run up the arm.
-function makeUpper(material,side){
-  const {sqrt,sin,cos,PI}=Math, n=60, rows=177, path=[];
-  for(let j=0;j<=rows;j++){
-    const y=-.116+j*.003;
-    const radius=.116-.011*smooth(.012,.14,y)+.018*smooth(.196,.3,y);
-    const cap=Math.max(0,-y,y-.292);
-    path.push(new Vector2(sqrt(Math.max(0,radius*radius-cap*cap)),y));
-  }
-  const g=new LatheGeometry(path,n);
-  const {position,uv}=g.attributes, grades=[];
-  for(let k=0;k<position.count;k++){
-    const a=uv.getX(k)*PI*2,y=position.getY(k), r=path[k%(rows+1)].x;
-    const s=y+.004*sin(a*3+side)+.006*cos(a*2-27*y);
-    const rib=sin(277*s+2*sin(5*a+50*y));
-    const band=smooth(.018,.011,Math.abs(y-.222));
-    const seam=smooth(.045,.011,Math.abs(sin(a+.12*sin(16*y))));
-    const creases=.0034*sin(126*s+.65*sin(4*a+39*y))+.0021*sin(7*a-62*y)+
-      .0013*cos(14*a+35*y)+.001*cos(17*a-106*y)+.0013*rib;
-    const gather=smooth(.11,.036,Math.abs(y-.055));
-    const folds=creases*(1-band)+gather*.0037*rib+.0022*seam-.004*band;
-    const width=r+folds*smooth(.024,.077,r);
-    position.setXYZ(k,Math.sin(a)*width,y,Math.cos(a)*width);
-    // Project the crown onto the cap so the weave does not pinch at a pole.
-    if(y>.292)uv.setXY(k,position.getX(k)*10,position.getZ(k)*10);
-    else uv.setXY(k,a,10*y);
-    grades.push(0,.82+.083*rib*gather+7*folds-.16*band-.10*seam);
-  }
-  g.setAttribute('grades',new Float32BufferAttribute(grades,2));
-  g.computeVertexNormals();
-  return new Mesh(g,material);
-}
-
+// Concentric, opaque bearing profiles meet along common edges. Each
+// shoulder socket faces sideways and sits below the rigid neck seal.
 function makeCollar(m){
   const group=new Group();
-  // The pressure ring is fixed to the torso, behind the eye point. Nest
-  // the shoulder caps in the suit yoke, below the double helmet seal.
-  function profile(key,path,x=1,z=.105){
-    const g=new LatheGeometry(path.map(([y,r])=>new Vector2(r*.001,y*.001)),100);
+  group.name='Helmet bearing and yoke';
+  function profile(key,path,side=0){
+    const g=new LatheGeometry(path.map(([y,r])=>new Vector2(r*.001,y*.001)),96);
     const {uv,position}=g.attributes;
     for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*10,position.getY(i)*10);
     const part=new Mesh(g,m[key]);
-    part.scale.x=x;
-    part.position.z=z;
+    if(side){
+      part.rotation.z=-side*Math.PI/2;
+      part.position.set(0,joint.capY,joint.capZ);
+    }else part.position.z=.078;
     group.add(part);
   }
-  profile('canvas',[[-750,151],[-405,175],[-306,176],[-242,173],[-209,160],[-193,149],[-187,123],[-184,0]],1.48,.07);
-  profile('dark',[[-245,146],[-210,163],[-201,165],[-195,165],[-189,159],[-186,153],[-184,127]],1.31,.073);
-  profile('gray',[[-207,149],[-200,170],[-196,175],[-192,177],[-187,177],[-184,172],[-182,163],[-181,138]]);
-  profile('metal',[[-188,176],[-186,179],[-181,179],[-180,177],[-179,170],[-177,166],[-177,159]]);
-  profile('seal',[[-181,142],[-181,163],[-176,166],[-173,164],[-173,154],[-170,154],[-167,162],[-164,163],[-162,159],[-161,134]]);
-  profile('edge',[[-164,148],[-163,158],[-162,160],[-160,160],[-159,158],[-158,146],[-157,142]]);
-  profile('dark',[[-166,0],[-166,141],[-161,146],[-152,145],[-151,143],[-150,138],[-152,0]]);
-  return group;
-}
-
-function attachUpper(arm,side,shoulder,elbow,material,enabled) {
-  const {root}=arm;
-  if(enabled&&!arm.upper){
-    arm.upper=makeUpper(material,side);
-    root.add(arm.upper);
+  profile('canvas',[[-750,141],[-365,157],[-246,158],[-220,156],[-212,151]]);
+  profile('dark',[[-212,151],[-208,155],[-205,156],[-198,156],[-194,151],[-193,146]]);
+  profile('gray',[[-193,146],[-192,153],[-189,158],[-185,159],[-184,157]]);
+  profile('metal',[[-184,157],[-183,159],[-179,159],[-178,157],[-177,151],[-177,147]]);
+  profile('seal',[[-177,147],[-175,148],[-173,145],[-173,140],[-170,140],[-167,145],[-164,146],[-162,142]]);
+  profile('edge',[[-162,142],[-161,144],[-160,144],[-159,142],[-158,132]]);
+  profile('dark',[[-158,132],[-152,130],[-151,128],[-150,122],[-152,0]]);
+  for(const side of [-1,1]){
+    profile('dark',[[55,80],[132,86],[148,87],[155,86]],side);
+    profile('metal',[[155,86],[157,87],[161,87],[162,85]],side);
+    profile('seal',[[162,85],[165,84],[169,81],[171,78],[171,72],[168,69]],side);
   }
-  if(!arm.upper)return;
-  arm.upper.visible=enabled;
-  if(!enabled)return;
-  // The original sleeve runs 98 mm past the elbow. Centre the pad over
-  // that allowance so the entire open edge stays inside its curved lining.
-  const cap=elbow.clone().lerp(root.position,-.059/.302);
-  const axis=shoulder.clone().sub(cap);
-  arm.upper.position.copy(cap).sub(root.position);
-  arm.upper.scale.y=axis.length()/.345;
-  arm.upper.quaternion.setFromUnitVectors(v(0,1,0),axis.normalize());
+  return group;
 }
 
 export function createSuit(wrinkles) {
@@ -425,7 +381,7 @@ export function createSuit(wrinkles) {
     flux:{value:1},blueShift:{value:0},wrinkles:{value:wrinkles},
     blockers:{value:Array.from({length:6},()=>new Vector4(0,0,0,0))}};
   const materials=[];
-  function shader(slot){
+  function shader(slot,fold){
     const glove=slot===-1;
     const s=new RawShaderMaterial({
       vertexShader,fragmentShader,glslVersion:GLSL3,blending:NoBlending,
@@ -435,33 +391,29 @@ export function createSuit(wrinkles) {
         flex:{value:glove?Array.from({length:5},()=>new Vector4()):[]},
         pressure:{value:0},touchPlane:{value:new Vector4(...padPlane)},touchCentre:{value:v(...padCentre)}}
     });
+    if(fold){
+      s.defines.SLEEVE=1;
+      Object.assign(s.uniforms,fold.uniforms);
+    }
     s.defaultAttributeValues={grades:[0,1]};
     materials.push(s);
     return s;
   }
   const fabrics=Object.fromEntries(vertexNames.map((key,i)=>[key,shader(i)]));
-  const upperCloth=shader(0);
-  upperCloth.defines.UPPER=1;
-  upperCloth.uniforms.jointMix={value:1};
-  upperCloth.transparent=true;
-  upperCloth.blending=NormalBlending;
   const collar=makeCollar(fabrics);
   const arms={};
   for(let side of [-1,1]){
     const root=new Group();
     const glove=makeGlove(shader(-1),side);
-    const sleeve=makeSleeve(fabrics,side);
+    const fold=createArticulation(side);
+    const sleeve=makeSleeve({...fabrics,cloth:shader(0,fold),canvas:shader(1,fold),thread:shader(8,fold)},side);
     root.add(glove.hand,sleeve);scene.add(root);
-    arms[side]={root,sleeve,...glove};
+    arms[side]={root,sleeve,fold,...glove};
   }
   scene.add(collar);
   let nearest=1.,proper=false;
   function motion(shot,aspect){
     collar.visible=!!shot.observer?.turn;
-    // On the widest classic framings there is already a sliver of elbow
-    // at the border. Blend only the overlapping padding into that sliver.
-    if(collar.visible)upperCloth.uniforms.jointMix.value=
-      smooth(0,6*deg,2*Math.acos(Math.min(1,Math.abs(shot.observer.turn.w))));
     if(proper!==!!shot.proper){
       proper=!!shot.proper;
       for(const mat of materials) {
@@ -475,8 +427,7 @@ export function createSuit(wrinkles) {
       for(const side of [-1,1]){
         const arm=arms[side];
         if(!arm.root.visible)continue;
-        const {shoulder,elbow}=arm.root.userData.ik;
-        attachUpper(arm,side,shoulder,elbow,upperCloth,!!shot.observer.turn);
+        arm.fold.pose(arm.root.position,arm.sleeve);
       }
       return nearest<1;
     }
@@ -503,22 +454,30 @@ export function createSuit(wrinkles) {
         // Keep the reach continuous even at the widest vertical field of view.
         const outside=(start<0 ? 0:1-smooth(start,start+.76,t))+smooth(end-.93,end,t);
         wrist.y-=.52*outside*smooth(.41,1.25,shot.vf)*(1-rest);
-        root.position.copy(wrist);
-        nearest=Math.min(nearest,wrist.length());
+
         const orientation=new Euler(-(reach*deg)+wobble*4,side*twist*deg,side*(yaw*deg+twitch*4),'ZXY');
         hand.quaternion.setFromEuler(orientation);
         // Two-link arm, elbow constrained to the outside of the torso.
         const shoulder=v(side*.209,-.239,.045);
-        const link=wrist.clone().sub(shoulder),dist=link.length();link.normalize();
+        const link=wrist.clone().sub(shoulder);
+        // Ease out the off-screen target before extension locks the elbow.
+        const reachLimit=joint.upper+joint.forearm-.0002;
+        const span=link.length(),excess=Math.max(0,span-(reachLimit-.018));
+        const dist=excess?reachLimit-.018*Math.exp(-excess/.018):span;
+        link.normalize();
+        if(excess)wrist.copy(shoulder).addScaledVector(link,dist);
+        root.position.copy(wrist);
+        nearest=Math.min(nearest,wrist.length());
         const pole=v(side*.69,-1,.07);
         pole.addScaledVector(link,-link.dot(pole)).normalize();
-        const along=(.345**2-.302**2+dist*dist)/(2*dist);
-        const elbow=shoulder.clone().addScaledVector(link,along).addScaledVector(pole,Math.sqrt(Math.max(0,.345**2-along**2)));
+        const along=(joint.upper**2-joint.forearm**2+dist*dist)/(2*dist);
+        const elbow=shoulder.clone().addScaledVector(link,along).addScaledVector(pole,Math.sqrt(Math.max(0,joint.upper**2-along**2)));
         const dir=wrist.clone().sub(elbow).normalize();
-        attachUpper(arms[side],side,shoulder,wrist.clone().addScaledVector(dir,-.302),upperCloth,!!o.turn);
+        root.userData.ik={shoulder,elbow,wrist};
         const up=v(0,1,0).applyQuaternion(hand.quaternion);
         const adjust=new Quaternion().setFromUnitVectors(up,dir);
         sleeve.quaternion.copy(adjust).multiply(hand.quaternion);
+        arms[side].fold.pose(wrist,sleeve);
         // Keep the cuff sealed at extreme extension.
         const maxBend=.78;
         const bend=hand.quaternion.angleTo(sleeve.quaternion);

@@ -2,6 +2,7 @@ import {
   BufferGeometry, Float32BufferAttribute, Mesh, Group, Vector3, BoxGeometry,
   TubeGeometry, CatmullRomCurve3, CircleGeometry,
 } from 'three';
+import {joint} from './articulation.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const { PI, sin, cos, exp, max, min, abs } = Math;
@@ -124,8 +125,11 @@ export function makeSleeve(m, side) {
   const hem = a => 68+1.5*sin(3*a+phase)+.9*cos(5*a);
   const tucks = folds.map(([d,a,bias,reach,w,h],i) =>
     [d+3.2*sin(i*2.3+phase), a+.21*cos(i+phase),bias+4*sin(i+phase),reach,w,h]);
+  const socket=1000*(joint.forearm+joint.upperPattern+joint.capX-joint.socketX);
+  const upperBelt=a=>458+4.8*cos(2*a+phase)+3*sin(a-.4);
   const radius = (s,band) => 65 - 5*smooth(62,49,s) + 11*smooth(55,95,s) + 11*smooth(109,285,s)
-    - 5.4*(1-smooth(8,23,band)) + 1.7*sin(.034*s);
+    - 5.4*(1-smooth(8,23,band)) + 1.7*sin(.034*s)
+    - 3*smooth(240,305,s)+3*smooth(325,413,s)-6*smooth(465,560,s)-7*smooth(680,745,s);
   function drape(a,s,lift=0) {
     const band = abs(s-restraint(a));
     const loose = smooth(66,88,s)*smooth(10,27,band);
@@ -144,15 +148,30 @@ export function makeSleeve(m, side) {
     }
     const gathers = (2.1*sin(12*a+phase+s*.03)+1.2*cos(17*a-s*.028))
       * (bell((s-77)/17) + .57*bell((band-18)/12));
-    const r = base + loose*fold + gathers + lift;
-    return polar(q,s,r,r*.944);
+    // Keep a radial allowance between the crowns of the folds and the
+    // hinge radii, including at the crests of the two raised welts.
+    const elbow=smooth(233,276,s)*smooth(393,340,s);
+    const cap=smooth(473,541,s)*smooth(741,676,s);
+    const edge=smooth(socket-2,socket-31,s);
+    const binding=smooth(11,21,abs(s-upperBelt(a)));
+    const u=s+3*sin(3*a+phase)+4.3*cos(2*a-s*.023)+1.8*sin(6*a+.038*s)
+      +cap*(3.6*sin(2*a+s*.019)+2.8*cos(.061*s+a+phase));
+    const crease=sin(.28*u+.67*cos(.038*s+4*a));
+    const padding=2.8*elbow+cap*(3.1+.45*sin(3*a+.037*s));
+    const tuck=padding*(crease+.23*cos(.55*u));
+    const ease=loose*fold*(1-.52*elbow-.42*cap);
+    const relief=edge*((ease+tuck)*(.28+.72*binding)+gathers-3.8*(1-binding));
+    const limit=94-7*smooth(400,453,s);
+    const r=min(limit,base+relief)+lift;
+    return polar(q,s,r,r*(1-.056*edge));
   }
 
   // Closely spaced rings at the gathered cuff, wider spacing near the elbow.
   const rows = [];
   for (let s=49;s<180;s+=2) rows.push(s);
   for (let s=181;s<400;s+=s<290?3:3.5) rows.push(s);
-  rows.push(400);
+  for(let s=400;s<socket-1;s+=s<495?3:2.5)rows.push(s);
+  rows.push(socket);
   // Concentrate angular samples across the inward-facing and dorsal panels.
   add('cloth',surface(78,rows.length,(u,j)=>{
     const theta = tau*(u-.5), a=theta-.415*sin(theta+.28), s=rows[j];
@@ -181,8 +200,8 @@ export function makeSleeve(m, side) {
       }
     }
   }
-  welt(-.57,.088,67,400);
-  welt(1.47,.065,67,400);
+  welt(-.57,.088,67,452);
+  welt(1.47,.065,67,452);
 
   function band(key, line, profile, n=68, a0=-PI, a1=PI) {
     add(key,surface(n,profile.length,(u,j)=>{
@@ -197,6 +216,10 @@ export function makeSleeve(m, side) {
   for (const edge of [-9,9]) {
     band('thread',restraint,[[edge-.6,2.96],[edge,3.68],[edge+.6,2.91]]);
   }
+  // A sewn load strap separates the elbow bellows from the shoulder.
+  band('canvas',upperBelt,[[-12,-2.5],[-11,1.3],[-10,2.7],[-8,3.1],[0,2.9],
+    [8,3.1],[10,2.7],[11,1.3],[12,-2.5]],80);
+  for(const edge of [-8,8])band('thread',upperBelt,[[edge-.75,2.85],[edge,3.8],[edge+.75,2.85]],80);
   // Free end of the restraint, doubled back through a sewn keeper.
   band('canvas',restraint,[[-10,2],[-9.5,4.1],[-7,5.2],[7,5.2],[9.5,4.1],[10,2]],24,-.24,1.54);
   band('dark',restraint,[[-9.6,4.2],[-8.7,5.72],[8.7,5.72],[9.6,4.2]],5,-.28,-.19);
@@ -307,7 +330,8 @@ export function makeSleeve(m, side) {
       const seam = .22*bell((a+.55)/.107)+.17*bell((a-1.47)/.09);
       const clip = .29*bell((a-.59)/.235)*bell((s-127)/13);
       const fabric = .83+min(.11,height*.044);
-      const value = key==='cloth'?fabric-inset-seam-clip:.84+.015*height;
+      const shoulder=.18*bell((abs(s-upperBelt(a))-11)/4)+.27*smooth(692,socket,s);
+      const value = key==='cloth'?fabric-inset-seam*smooth(459,450,s)-clip-shoulder:.84+.015*height;
       return max(.25,min(.98,value));
     }
     if (key==='cloth') return .84-.29*bell((s-7)/5);
@@ -335,6 +359,8 @@ export function makeSleeve(m, side) {
       }
     }
     const mesh = new Mesh(g,m[key]);
+    // The GPU bends the cloth well outside the axial rest-pose bounds.
+    if(m[key].defines?.SLEEVE)mesh.frustumCulled=false;
     mesh.name = key;
     result.add(mesh);
   }
