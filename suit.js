@@ -15,7 +15,7 @@ in vec3 position,normal;
 in vec2 uv;
 in vec2 grades;
 #ifdef GLOVE
-in vec3 rig;
+in vec4 rig;
 uniform mat4 bones[16];
 uniform vec3 pads[15];
 float occlusion(vec3 p,vec3 n,int j){
@@ -35,15 +35,19 @@ void main(){
   ambient=grades.y;
   #ifdef GLOVE
     mat4 skin=bones[int(rig.x)]*(1.-rig.z)+bones[int(rig.y)]*rig.z;
+    skin=mat4(1.)*(1.-rig.w)+skin*rig.w;
     p=(skin*vec4(p,1.)).xyz;
     n=mat3(skin)*n;
     // Capsule contacts follow the skinned knuckles as the glove closes.
     float occ=0.;
     int current=(int(rig.x)+2)/3;
+    int other=(int(rig.y)+2)/3;
     vec3 nn=normalize(n);
     for(int f=0;f<5;f++){
-      if(current==f+1)continue;
-      occ+=max(occlusion(p,nn,f*3),occlusion(p,nn,f*3+1));
+      float part=(current==f+1?1.-rig.z:0.)+(other==f+1?rig.z:0.);
+      float strength=1.-part*rig.w;
+      if(strength<.001)continue;
+      occ+=strength*max(occlusion(p,nn,f*3),occlusion(p,nn,f*3+1));
     }
     ambient*=1.-.31*min(1.4,occ);
     matID=int(grades.x+.5);

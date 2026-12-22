@@ -56,6 +56,51 @@ console.log({tests,maxErrorRadians:max,where:who});
 assert(max<.001);
 console.log('Orbit, observer basis, critical angle, clock and sampled escape angles passed.');
 
+// Walk the outer shell from the wrist. Independent finger tubes could
+// look closed in a resting pose yet cut through the palm as it flexed.
+function checkKnuckles(geometry) {
+  const {position,rig}=geometry.attributes;
+  const index=geometry.index.array;
+  assert.equal(rig.itemSize,4);
+  const parent=Uint32Array.from({length:position.count},(_,i)=>i);
+  function find(i) {
+    while(parent[i]!==i)i=parent[i]=parent[parent[i]];
+    return i;
+  }
+  for(let i=0;i<index.length;i+=3) {
+    const root=find(index[i]);
+    parent[find(index[i+1])]=parent[find(index[i+2])]=root;
+  }
+  const wrist=find(0), fingers=new Set(), edges=new Map();
+  for(let i=0;i<position.count;i++)if(find(i)===wrist){
+    const a=rig.getX(i), b=rig.getY(i), f=rig.getZ(i), w=rig.getW(i);
+    assert(a>=0 && a<16 && b>=0 && b<16 && f>=0 && f<=1 && w>=0 && w<=1);
+    if(position.getY(i)>.14 && w>.99)fingers.add(Math.ceil(a/3));
+  }
+  assert.deepEqual(fingers,new Set([1,2,3,4]),'A finger is detached from the palm');
+  for(let i=0;i<index.length;i+=3)if(find(index[i])===wrist){
+    for(let j=0;j<3;j++){
+      const a=index[i+j], b=index[i+(j+1)%3];
+      // Exclude the cuff and end caps. Each edge through the knuckles
+      // must have two adjacent faces with opposite winding.
+      const y=(position.getY(a)+position.getY(b))*.5;
+      if(y<.057 || y>.133)continue;
+      assert.notEqual(a,b);
+      const id=Math.min(a,b)*position.count+Math.max(a,b);
+      const face=edges.get(id)||{count:0,orientation:0};
+      face.count++;
+      face.orientation+=a<b?1:-1;
+      edges.set(id,face);
+    }
+  }
+  assert(edges.size>0);
+  for(const edge of edges.values()){
+    assert.equal(edge.count,2,'Open or non-manifold knuckle edge');
+    assert.equal(edge.orientation,0,'Inconsistent winding across knuckle');
+  }
+  console.log('Connected palm and four fingers.',edges.size,'shared edges checked.');
+}
+
 // Pose and audio use absolute story time. Sampling in any order must
 // produce the same hand matrices, including during the breath hold.
 const suit=createSuit(null);
@@ -66,6 +111,7 @@ const probe={setRenderTarget(){},clear(){},render(scene,camera) {
   pose=[];
   for(const root of scene.children)if(root.visible) {
     const [hand,arm]=root.children;
+    if(!count)checkKnuckles(hand.geometry);
     const bend=hand.quaternion.angleTo(arm.quaternion);
     assert(bend<=.78001);
     maxBend=Math.max(maxBend,bend);

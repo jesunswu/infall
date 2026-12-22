@@ -11,13 +11,13 @@ const interpolate=(knots,t)=>{
   let a=knots[i-1], b=knots[i];
   return a[1]+(b[1]-a[1])*sat((t-a[0])/(b[0]-a[0]));
 };
-// Measured in millimetres in hand space. Fingers are individually lofted,
-// with shortened ulnar knuckles and a saddle mounted, opposing thumb.
+// Millimetres in hand space. The ulnar knuckles are shorter, with a
+// separate saddle for the opposing thumb.
 const digits=[
-  [42,89,0,111,15.25,16.5,.237],
-  [13.8,93,2,119,15.7,17.5,.044],
-  [-14.6,90,1,110,15.0,16.8,-.115],
-  [-40.6,81,-3,92,13.4,15.1,-.352],
+  [42,89,0,111,13.98,16.5,.237],
+  [13.8,93,2,119,14.15,17.5,.044],
+  [-14.6,90,1,110,13.5,16.8,-.115],
+  [-40.6,81,-3,92,12.44,15.1,-.352],
   [37,30,-10,101,18.6,20.6,1]
 ];
 const T=(x,y,z)=>new Matrix4().makeTranslation(x*.001,y*.001,z*.001);
@@ -26,14 +26,18 @@ const shift=(x,y,z,angles)=>T(x,y,z).multiply(angles).multiply(T(-x,-y,-z));
 
 function shell() {
   const pos=[],uv=[],rig=[],grades=[],idx=[];
-  // [x,y,z,material,occlusion,bone A,bone B,mix,U,V].
+  // Positions in mm. Unassigned weight stays on the palm.
+  function vertex([x,y,z,mat,ao,a,b,f,u,v,weight=1]){
+    const i=pos.length/3;
+    pos.push(x*.001,y*.001,z*.001);
+    grades.push(mat,ao);rig.push(a,b,f,weight);
+    uv.push(u*.01,v*.01);
+    return i;
+  }
   function patch(segments,steps,fn){
     const first=pos.length/3;
     for(let j=0;j<=steps;j++)for(let i=0;i<=segments;i++){
-      let [x,y,z,mat,ao,a,b,f,u,v]=fn(i/segments,j/steps);
-      pos.push(x*.001,y*.001,z*.001);
-      grades.push(mat,ao);rig.push(a,b,f);
-      uv.push(u*.01,v*.01);
+      vertex(fn(i/segments,j/steps));
       if(i<segments&&j<steps){
         let k=first+j*(segments+1)+i,l=k+segments+1;
         idx.push(k,k+1,l,k+1,l+1,l);
@@ -58,11 +62,119 @@ function shell() {
     const shade=.81+.104*shallow*sin(1+.29*y+3*x+1.8*cos(4*theta))+.10*flex*spacing-.28*gauss(y,12,3)-.22*flex*(1-spacing);
     return [(interpolate(widths,y)+extra+wrinkle*.66)*x, y+6*x*flex,z*d+shift,mat??(sidePanel?3:0),shade,0,0,0,theta*46,y];
   }
-  patch(64,73,(u,v)=>palm(tau*(u-.5),-33+141*v));
+  // The palm and all four knuckles form a single indexed surface. Each
+  // shared web is traversed in opposite directions by the adjacent digits.
+  const around=(n,fn)=>Array.from({length:n},(_,i)=>vertex(fn(i)));
+  function join(lo,hi){
+    for(let i=0;i<lo.length;i++){
+      const j=(i+1)%lo.length;
+      idx.push(lo[i],lo[j],hi[i],lo[j],hi[j],hi[i]);
+    }
+  }
+  const angle=x=>Math.asin(powS(.919*x,1/.82));
+  function palmAngle(i){
+    if(i<=32)return angle(i/16-1);
+    if(i<40)return angle(1)+(Math.PI-2*angle(1))*(i-32)/8;
+    if(i<=72)return Math.PI-angle(1-(i-40)/16);
+    return Math.PI+angle(1)+(Math.PI-2*angle(1))*(i-72)/8;
+  }
+  let rim;
+  for(let row=0;row<=54;row++){
+    const y=-33+101*row/54;
+    const next=around(80,i=>{
+      const a=palmAngle(i);
+      const p=palm(a>Math.PI?a-tau:a,y);
+      p[8]+=(p[0]-p[8])*smooth(y,41,68);
+      return p;
+    });
+    if(rim)join(rim,next);
+    rim=next;
+  }
+
+  const bone=k=>1+3*k;
+  const blend=(a,b,f)=>a+(b-a)*f;
+  // Vary the bend in physical distance, even at the shorter pinky joint.
+  // The web and the adjoining fingers use the same three bone weights.
+  function support(y,a,b,f){
+    const bend=j=>{
+      const h=digits[(j-1)/3];
+      return smooth(y,h[1]-16,h[1]+h[3]*.26);
+    };
+    const u=bend(a)*(1-f),v=bend(b)*f;
+    return [a,b,u+v>0?v/(u+v):f,u+v];
+  }
+  // Cross-section of a web, from the glove back to the palm. The two
+  // outer contours wrap around the hand. In the three inner saddles
+  // the flexible material is supported by both metacarpal joints.
+  const boundaries=[-51.5,-27.6,-.4,27.9,52.9];
+  function web(b,u){
+    const k=Math.max(0,3-b), l=Math.min(3,4-b);
+    const outside=k===l, s=sin(u*Math.PI), c=cos(u*Math.PI);
+    const x=boundaries[b]+(outside?(b===0?-5.9:6.25)*s:0);
+    const y=(digits[k][1]+digits[l][1])*.5+(outside?-1:1.2)+(outside?-1.6:4.5)*s;
+    const z=(digits[k][2]+digits[l][2])*.5+(outside?14.8:16.0)*c;
+    return [x,y,z,c<-.12?3:0,(outside?.86:.73)-.15*s,bone(k),bone(l),.5];
+  }
+  const neighborShare=u=>.5*(1-smooth(Math.min(u,1-u),0,.44));
+  function arch(i,front){
+    const b=Math.min(3,Math.floor(i/8)),u=i/8-b;
+    const a=web(b,front),c=web(b+1,front);
+    if(u===0)return a;
+    if(u===1)return c;
+    const k=3-b,h=digits[k],n=sin(u*Math.PI);
+    const x=blend(a[0],c[0],u)+(h[0]-(a[0]+c[0])*.5)*n*n;
+    const y=blend(a[1],c[1],u)-n*1.6;
+    const z=blend(a[2],c[2],u)+(front?-1:1)*n*(front?4.8:7.6);
+    const adjacent=Math.min(3,Math.max(0,k+(u<.5?1:-1)));
+    return [x,y,z,front?3:0,.73+n*.22,bone(k),bone(adjacent),
+      neighborShare(u)];
+  }
+  const crown=Array.from({length:80},(_,i)=>{
+    if(i<=32)return arch(i,0);
+    if(i<40)return web(4,(i-32)/8);
+    if(i<=72)return arch(72-i,1);
+    return web(0,(80-i)/8);
+  });
+  const base=rim;
+  for(let row=1;row<=12;row++){
+    const t=row/12;
+    const next=around(80,i=>{
+      const h=crown[i],j=base[i];
+      const x=blend(1000*pos[3*j],h[0],smooth(t,0,1));
+      const y=blend(1000*pos[3*j+1],h[1],t);
+      const z=blend(1000*pos[3*j+2],h[2],t*t*(1.85-.85*t));
+      const ripples=.44*sin(t*10+.22*x)+.19*sin(t*18+.35*x);
+      const [a,b,f,w]=support(y,h[5],h[6],h[7]);
+      return [x,y,z+sin(t*Math.PI)**2*ripples,h[3],blend(grades[2*j+1],h[4],t),
+        a,b,f,x,y,w];
+    });
+    join(rim,next);rim=next;
+  }
+  const webs=boundaries.map((_,b)=>Array.from({length:9},(_,i)=>{
+    if(i===0)return rim[b*8];
+    if(i===8)return rim[72-8*b];
+    if(b===0)return rim[80-i];
+    if(b===4)return rim[32+i];
+    const [x,y,z,m,ao,k,l,r]=web(b,i/8);
+    const [a,c,f,w]=support(y,k,l,r);
+    return vertex([x,y,z,m,ao,a,c,f,x,y,w]);
+  }));
+  function baseLoop(k){
+    const b=3-k;
+    return Array.from({length:32},(_,i)=>{
+      if(i<8)return rim[b*8+i];
+      if(i<16)return webs[b+1][i-8];
+      if(i<24)return rim[40+k*8+i-16];
+      return webs[b][32-i];
+    });
+  }
   // A gusset and piping along both edges of the hand.
   for(const side of [-1,1]){
-    patch(8,38,(u,v)=>palm(side*1.45+(u-.5)*.23+.13*v,1+86*v,1.2+.62*sin(u*Math.PI),1));
-    for(const line of [-.087,.087])patch(4,38,(u,v)=>palm(side*1.45+line+(u-.5)*.019+.13*v,1+86*v,2.1,8));
+    const seal=(v,h)=>blend(-1,h,smooth(v,0,.07)*smooth(v,1,.93));
+    patch(12,38,(u,v)=>palm(side*1.45+(u-.5)*.29+.13*v,1+66*v,
+      seal(v,blend(-1,1.25+.6*sin(u*Math.PI),smooth(Math.min(u,1-u),0,.16))),1));
+    for(const line of [-.083,.083])patch(4,38,(u,v)=>palm(side*1.45+line+(u-.5)*.024+.13*v,
+      1+66*v,seal(v,1.32+.69*sin(u*Math.PI)),8));
   }
   // Wrist cinch follows the padded palm rather than floating over it.
   patch(56,8,(u,v)=>palm(tau*(u-.5),13+v*12+sin(tau*u)*2.3,1.9+sin(v*Math.PI),9));
@@ -71,7 +183,7 @@ function shell() {
   function dorsal(u,v,lift,mat){
     const margin=.12*(1-smooth(v,.02,.19))+.15*smooth(v,.86,1.);
     const theta=(u-.5)*(1.89-margin*2)-.04;
-    return palm(theta,31+v*42+.10*v*theta*42-5*theta*theta,
+    return palm(theta,31+v*36+.09*v*theta*36-5*theta*theta,
       lift+1.6*sin(v*Math.PI)*sin(u*Math.PI),mat);
   }
   patch(28,18,(u,v)=>dorsal(u,v,1.35,1));
@@ -104,7 +216,8 @@ function shell() {
       const pad=.081*gauss(q,.849,.075)+.045*gauss(s1,.0,.05);
       let outer=body+pad;
       if(q>.759+.04*c)outer+=.029;
-      let x=x0+powS(s,.887)*cap*(w*outer+extra);
+      const taper=thumb?1.:.906+.094*smooth(q,.22,.52);
+      let x=x0+powS(s,.887)*cap*(w*outer*taper+extra);
       let y=y0+len*q;
       let z=z0+powS(c,.89)*cap*(d*outer+extra)-2.8*q*q;
       const weight1=smooth(q,j1-.104,j1+.104),weight2=smooth(q,j2-.104,j2+.104);
@@ -114,9 +227,41 @@ function shell() {
       let occlusion=(.53+.4*root+.06*c)*(.85+.15*c*c)+crease*2.3;
       occlusion*=1.-.15*gauss(q,.793,.016);
       const second=(q>j1+.135);
-      return [x,y,z,mat??m,occlusion,start+Number(second),start+Number(second)+1,second?weight2:weight1,a*w,q*len];
+      return [x,y,z,mat??m,occlusion,start+Number(second),start+Number(second)+1,second?weight2:weight1,thumb?a*w:x,thumb?q*len:y];
     }
-    patch(30,53,(u,v)=>finger((u-.5)*tau,-.151+v*1.151));
+    if(thumb){
+      patch(30,53,(u,v)=>finger((u-.5)*tau,-.151+v*1.151));
+    }else{
+      // Knit each digit to the shared knuckle line. Shift the support
+      // gradually from the palm and adjacent digits to the first phalanx.
+      const root=baseLoop(k), startQ=.27;
+      let prev=root;
+      for(let row=1;row<=14;row++){
+        const t=row/14;
+        const next=around(32,i=>{
+          const a=tau*(i-4)/32, s=sin(a), c=cos(a);
+          const h=finger(a,startQ);
+          const j=root[i];
+          const webSide=(i>8&&i<16&&k!==0)||(i>24&&k!==3);
+          const shellSide=webSide?Math.sin(Math.PI*(i%8)/8):0;
+          const x0=pos[3*j]*1000,y0=pos[3*j+1]*1000,z0=pos[3*j+2]*1000;
+          const cross=t*(2-t),yMix=t-shellSide*t*(1.-t)*.74;
+          const x=blend(x0,h[0],cross)-s*shellSide*1.12*sin(t*Math.PI);
+          const y=blend(y0,h[1],yMix);
+          const z=blend(z0,h[2],t*(1.4-.4*t))+.48*c*sin(t*Math.PI)**2*sin(13*t+2*s+k);
+          const ra=rig[j*4],rb=rig[j*4+1];
+          const other=ra===start?rb:ra;
+          const influence=webSide?.5:neighborShare((i%8)/8);
+          const [aBone,bBone,f,w]=support(y,start,other,influence*(1-smooth(t,0,.80)));
+          return [x,y,z,h[3],blend(grades[2*j+1],h[4],t),aBone,bBone,f,x,y,w];
+        });
+        join(prev,next);prev=next;
+      }
+      for(let row=1;row<=37;row++){
+        const next=around(32,i=>finger(tau*(i-4)/32,startQ+(1-startQ)*row/37));
+        join(prev,next);prev=next;
+      }
+    }
     // Protective overcap and the moulded lip at the fingertip.
     patch(32,13,(u,v)=>{
       let a=(u-.5)*tau;
@@ -131,12 +276,12 @@ function shell() {
       for(let l=0;l<3;l++)patch(16,4,(u,v)=>finger((u-.5)*2.77,centre+((l-1)*.32+(v-.5)*.21)*span,1.18+.91*sin(v*Math.PI),1));
     }
     for(const side of [-1,1]){
-      patch(4,24,(u,v)=>finger(side*1.56+(u-.5)*.19,.04+v*.72,.66+.49*sin(u*Math.PI),1));
-      patch(2,26,(u,v)=>finger(side*1.56+(u-.5)*.038,.04+v*.72,1.23,8));
+      patch(4,24,(u,v)=>finger(side*1.56+(u-.5)*.19,(thumb?.04+v*.72:.28+v*.48),.66+.49*sin(u*Math.PI),1));
+      patch(2,26,(u,v)=>finger(side*1.56+(u-.5)*.038,(thumb?.04+v*.72:.28+v*.48),1.23,8));
     }
   }
   const geometry=new BufferGeometry();
-  for(const [name,data,n] of [['position',pos,3],['uv',uv,2],['rig',rig,3],['grades',grades,2]])
+  for(const [name,data,n] of [['position',pos,3],['uv',uv,2],['rig',rig,4],['grades',grades,2]])
     geometry.setAttribute(name,new Float32BufferAttribute(data,n));
   geometry.setIndex(idx);
   geometry.computeVertexNormals();
