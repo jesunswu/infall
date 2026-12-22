@@ -99,12 +99,12 @@ export class Infall {
       this.ups[i]?.setSize(w,h);
     }
   }
-  render(t,w,h,samples=2,fps=60,layers=6,view='astronaut') {
+  render(t,w,h,samples=2,fps=60,layers=6,view='astronaut',look=null) {
     const mode=typeof view==='string'?resolve({view}):view;
     const proper=mode.clock==='proper';
     const sample=t=>proper?(t<0&&mode.family==='10rs'?
-      properShot(t+modes[4].tH-mode.tH,w/h,modes[mode.view==='astronaut'?4:5]):properShot(t,w/h,mode))
-      :sampleShot(Math.max(0,t),w/h,mode.view);
+      properShot(t+modes[4].tH-mode.tH,w/h,modes[mode.view==='astronaut'?4:5],look):properShot(t,w/h,mode,look))
+      :sampleShot(Math.max(0,t),w/h,mode.view,look);
     const type=proper&&samples>=8&&this.fullFloat?FloatType:HalfFloatType;
     if(this.scene.texture.type!==type){this.scene.dispose();this.scene.texture.type=type;}
     this.resize(w,h);

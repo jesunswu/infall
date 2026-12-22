@@ -1,4 +1,5 @@
 import {Vector3, Quaternion, Euler} from 'three';
+import {lowerArm} from './gaze.js';
 
 const V=(x,y,z)=>new Vector3(x,y,z);
 const rad=Math.PI/180;
@@ -129,16 +130,41 @@ function intent(shot,side) {
   return null;
 }
 
+// The original clips start/end below the forward-looking camera, but a
+// turned head can still see that space. Settle from their exact end poses.
+function rest(shot,side) {
+  const {t,tau}=shot;
+  const duration=1.35;
+  let dt=duration, target;
+  const consider=(time,start,end)=>{
+    const edge=Math.max(start+1e-7,Math.min(end-1e-7,time));
+    const gap=Math.abs(edge-time);
+    if(gap<dt){
+      dt=gap;
+      target=intent({...shot,t:t+(edge-time),tau:tau+(edge-time)},side);
+    }
+  };
+  if(tau>-12){
+    for(const keys of side<0?[grasp]:[free,reach])consider(tau,keys[0][0],keys.at(-1)[0]);
+  } else {
+    if(side<0)consider(t,sight[0][0],sight.at(-1)[0]);
+    for(const [start,len,s] of studies)if(s===side)consider(t,start,start+len);
+  }
+  return lowerArm(target??[0,0,0,0,0,0,0,0],ramp(0,duration,dt));
+}
+
 export function properPose(shot,aspect,arms,camera,light) {
   const {t,tau,observer:o,probe}=shot;
   camera.rotation.set(o.pitch||0,-o.yaw||0,-o.bank||0,'YXZ');
+  if(o.turn)camera.quaternion.multiply(o.turn);
   camera.updateMatrixWorld();
   const blockers=light.blockers.value;
   for(const p of blockers)p.set(0,0,0,0);
   let nearest=1;
   for(const side of [-1,1]) {
     const {root,hand,sleeve,pose}=arms[side];
-    const state=intent(shot,side);
+    const active=intent(shot,side);
+    const state=active??(o.turn?rest(shot,side):null);
     root.visible=!!state;
     if(!state)continue;
     const [x,y,d,yaw,tilt,roll,grip,spread]=state;
@@ -173,9 +199,11 @@ export function properPose(shot,aspect,arms,camera,light) {
       p.applyMatrix4(camera.matrixWorldInverse);
       blockers[(side===-1?0:3)+j].set(p.x,p.y,p.z,r);
     };
-    shade(0,wrist.clone().lerp(elbow,.17),.058);
-    shade(1,wrist.clone().lerp(elbow,.54),.071);
-    shade(2,V(0,.067,0).applyQuaternion(hand.quaternion).add(wrist),.042);
+    if(active){
+      shade(0,wrist.clone().lerp(elbow,.17),.058);
+      shade(1,wrist.clone().lerp(elbow,.54),.071);
+      shade(2,V(0,.067,0).applyQuaternion(hand.quaternion).add(wrist),.042);
+    }
     nearest=Math.min(nearest,wrist.length());
   }
   if(nearest===1)return 1;

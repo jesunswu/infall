@@ -19,7 +19,7 @@ button:disabled{opacity:.48}
 body:not([data-state=home]) :is(#home,.ear),body:not([data-state=paused]) #paused,
 body:not([data-state=ended]) #ended,body[data-state=home] #back{display:none!important}
 .icon{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.52;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
-#view{display:block;width:100%;height:100%;touch-action:manipulation}
+#view{display:block;width:100%;height:100%;touch-action:none}
 body[data-state=playing],body[data-state=playing] #view{cursor:none}
 body:is([data-state=paused],[data-state=loading]) #view{cursor:pointer}
 .ui{position:absolute;inset:0;pointer-events:none;text-shadow:0 2px 14px #000b}
@@ -35,6 +35,17 @@ nav{position:absolute;z-index:2;top:var(--top);left:var(--inset);right:calc(var(
 #qualityBadge{font-size:11px;letter-spacing:.16em;font-weight:500;color:var(--gold)}
 .ear,#back{gap:11px;color:#e0dfdc;letter-spacing:.155em;text-transform:uppercase;font-size:clamp(10px,.72vw,16px)}
 #back{padding:0 10px 0 0;min-height:44px}
+.navLeft,#lookHint,#centerView{display:flex;align-items:center}
+.navLeft{gap:clamp(14px,1.8vw,40px)}
+#lookHint,#centerView{font-size:clamp(10px,.72vw,16px);text-transform:uppercase;gap:9px;letter-spacing:.14em}
+#lookHint{color:#e0dfdc}
+#centerView{min-height:44px;color:var(--gold)}
+#centerView:hover{color:var(--paper)}
+#lookHint .icon,#centerView .icon{width:19px;height:19px}
+#lookHint:before,#centerView:before{content:"";width:1px;height:16px;background:var(--line);margin-right:clamp(5px,1vw,20px)}
+body[data-state=ended] #lookHint{display:none}
+#speedBadge{color:var(--gold);font-size:12px;font-weight:500;font-variant-numeric:tabular-nums}
+#speedBadge:not([hidden])+#qualityBadge{display:none}
 #back:hover{color:var(--gold)}
 .ear .icon,#back .icon{width:19px;height:19px}
 #home,#paused{position:absolute;left:var(--inset);right:var(--inset);bottom:var(--bottom)}
@@ -111,6 +122,13 @@ dialog p{margin:10px 0 19px}
 .choices button,.action{display:flex;align-items:center;justify-content:center;flex:1;min-height:40px;letter-spacing:.015em;font-size:13px;border:1px solid #ffffff30;border-radius:5px}
 .choices button[aria-pressed=true],.action.main{background:#f1e3cf;color:#151411;border-color:transparent}
 .choices button:hover,.action:hover{border-color:var(--gold)}
+#cameraModes button{gap:8px}
+#cameraModes .icon{width:18px;height:18px}
+#cameraNote{margin:7px 0 14px;font-size:12px}
+#speedNote{margin:6px 0 0;color:var(--sub);font-size:12px}
+#centerSetting{color:var(--gold);font-size:13px}
+#rates button{font-size:13px;font-variant-numeric:tabular-nums;min-width:0}
+#watchTime{color:var(--gold);font-size:12px}
 hr{border:none;border-top:1px solid var(--line);margin:19px 0}
 details{margin-top:17px}
 summary{font-size:14px}
@@ -140,6 +158,26 @@ dialog output:empty{display:none}
 #copied{text-align:center}
 @media(max-width:1040px){
   #where{display:none}
+}
+@media(max-width:740px){
+  #lookHint,#centerView{font-size:10px;letter-spacing:.08em;gap:6px}
+  #lookHint:before,#centerView:before{display:none}
+  .navLeft{gap:8px}
+}
+@media(max-width:580px){
+  .ear,#centerView span,body[data-state=paused] #lookHint{display:none}
+  body[data-state=home] #centerView span{display:inline}
+  #centerView{min-width:37px}
+  #back{padding-right:0}
+  #rates{gap:4px}
+  #rates button{font-size:12px;letter-spacing:0}
+}
+@media(max-width:395px){
+  #rates{display:grid;grid-template-columns:repeat(4,1fr)}
+  #rates button[data-rate="1"]{grid-column:span 2}
+  .navLeft{gap:3px}
+  #centerView{min-width:31px}
+  #lookHint{letter-spacing:.05em}
 }
 @media(max-width:960px) and (orientation:landscape){
   :root{--inset:4vw}

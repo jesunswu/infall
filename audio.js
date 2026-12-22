@@ -350,6 +350,7 @@ export class Score {
   constructor(view = 'astronaut') {
     this.bodyAt = view === 'original' ? null : vitals;
     this.volume = 0.75;
+    this.position = 0;
     this.parts = new Array(PARTS);
     this.ready = new Promise(resolve => { this.resolve = resolve; });
     this.count = 0;
@@ -367,7 +368,7 @@ export class Score {
         buf.copyToChannel(channels[1], 1);
         this.parts[index] = buf;
       } else this.parts[index] = channels;
-      if (this.run) this.schedule(index);
+      if (this.run?.gate) this.schedule(index);
       if (++this.count === PARTS) {
         this.worker?.terminate();
         this.worker = null;
@@ -399,10 +400,11 @@ export class Score {
   }
   schedule(index) {
     const {ctx, run} = this;
-    const start = run.origin+index, now = ctx.currentTime;
-    if (now>=start+1) return;
+    const start = run.origin+index/run.rate, now = ctx.currentTime;
+    if (now>=start+1/run.rate) return;
     const source = ctx.createBufferSource();
     source.buffer = this.parts[index];
+    source.playbackRate.value = run.rate;
     source.connect(run.gate);
     const when = Math.max(start, now);
     if (when < run.first) {
@@ -411,35 +413,57 @@ export class Score {
       run.gate.gain.setValueAtTime(0, when);
       run.gate.gain.linearRampToValueAtTime(1, when+0.008);
     }
-    source.start(when, when-start);
+    // Web Audio takes an offset in the source buffer's own seconds.
+    source.start(when, (when-start)*run.rate);
     run.sources.add(source);
     source.onended = () => {
       run.sources.delete(source);
       if (this.run!==run && !run.sources.size) run.gate.disconnect();
     };
   }
-  play(t = 0) {
+  time() {
+    const r = this.run;
+    if (!r || r.origin===null) return this.position;
+    const now = this.ctx ? this.ctx.currentTime : performance.now()/1000;
+    return Math.max(this.position, (now-r.origin)*r.rate);
+  }
+  async play(t = 0, rate = 1) {
     this.pause();
     t = Math.round(Math.max(0, Number(t)||0)*RATE)/RATE;
-    if (t<PARTS) this.prepare(Math.floor(t));
+    this.position = t;
+    const run = {rate, origin: null, first: Infinity, sources: new Set()};
+    this.run = run;
     if (!this.ctx) {
-      this.ctx = new AudioContext({sampleRate: RATE, latencyHint: 'interactive'});
+      const Context = globalThis.AudioContext || globalThis.webkitAudioContext;
+      if (!Context) {
+        run.origin = performance.now()/1000-t/rate;
+        return true;
+      }
+      try { this.ctx = new Context({sampleRate: RATE, latencyHint: 'interactive'}); }
+      catch { this.ctx = new Context(); }
       this.master = this.ctx.createGain();
       this.master.gain.value = this.volume;
       this.master.connect(this.ctx.destination);
     }
     const ctx = this.ctx;
-    if (ctx.state !== 'running') ctx.resume().catch(()=>{});
-    if (t>=PARTS) return;
-    const gate = ctx.createGain();
-    gate.connect(this.master);
-    this.run = {gate, origin: ctx.currentTime-t, first: Infinity, sources: new Set()};
+    if (ctx.state !== 'running') await ctx.resume();
+    if (this.run!==run) return false;
+    // Continue the same clock through the final silent hold.
+    run.origin = ctx.currentTime-t/rate;
+    if (t>=PARTS) return true;
+    this.prepare(Math.floor(t));
+    run.gate = ctx.createGain();
+    run.gate.connect(this.master);
     for (let n=Math.floor(t); n<PARTS; n++) if (this.parts[n]) this.schedule(n);
+    return true;
   }
   pause() {
     if (!this.run) return;
-    const {gate, sources} = this.run, now = this.ctx.currentTime;
+    this.position = this.time();
+    const {gate, sources} = this.run;
     this.run = null;
+    if (!gate) return;
+    const now = this.ctx.currentTime;
     if (!sources.size) { gate.disconnect(); return; }
     gate.gain.cancelScheduledValues(now);
     gate.gain.setTargetAtTime(0, now, 0.00085);
@@ -459,7 +483,7 @@ export class Score {
     if (this.ctx) setTimeout(() => this.ctx.close().catch(() => {}), 18);
   }
   async wav() {
-    if (!this.run) this.prepare(0);
+    if (!this.run?.gate) this.prepare(0);
     await this.ready;
     // Always export the original master. The user's listening level is local.
     const bytes = RATE*LENGTH*4;

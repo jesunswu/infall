@@ -1,5 +1,6 @@
 import {Vector3, Matrix3} from 'three';
 import {observe} from './observer.js';
+import {steer} from './gaze.js';
 
 export const duration = 80;
 const {PI, sin, cos, sqrt, log, exp, acos} = Math;
@@ -56,7 +57,7 @@ export function criticalCos(r) {
   return (27*v+(r-3)*sqrt(r*(r+6)))/(r*r+27*v*v);
 }
 
-export function sampleShot(t,aspect=16/9,view='astronaut') {
+export function sampleShot(t,aspect=16/9,view='astronaut',look=null) {
   const r=exp(logR(t)), v=sqrt(2/r), c=criticalCos(r);
   const phi=orbitPhase(r);
   const radial=start.clone().multiplyScalar(cos(phi)).addScaledVector(tangent0,sin(phi));
@@ -84,6 +85,6 @@ export function sampleShot(t,aspect=16/9,view='astronaut') {
   }
   const basis=new Matrix3().set(right.x,up.x,aim.x,right.y,up.y,aim.y,right.z,up.z,aim.z);
   const vf=Math.tan(fovy(t)*deg/2)*Math.min(1.95,Math.max(1,1.34/aspect));
-  return {t,r,v,U,gamma,radial,phi,basis,vf,observer,crit:acos(c), exposure:exposure(t),
+  return {t,r,v,U,gamma,radial,phi,basis:steer(basis,observer,look),vf,observer,crit:acos(c), exposure:exposure(t),
     tidal:smooth(70,77.15,t),light:1-smooth(76.23,76.98,t)};
 }

@@ -3,6 +3,7 @@ import {criticalCos,smooth} from './shot.js';
 import {state} from './modes.js';
 import {orbit,frame} from './orbit.js';
 import {events} from './events.js';
+import {steer} from './gaze.js';
 
 const deg=Math.PI/180, focal=Math.tan(34*deg);
 const {sin,cos,abs,exp}=Math;
@@ -135,11 +136,11 @@ function probe(F,basis,x,exposure,critical) {
   const incidence=Math.min(1,Math.sqrt(p*3.5));
   return {hot:local[0],ice:local[1],bounce:cameraSpace(bend,basis).negate(),flux:(.23+1.35*incidence)*Math.pow(.45/exposure,.55),blueShift:smooth(.78,1.64,heat[0]/Math.max(1e-7,power[0]))};
 }
-export function properShot(T,aspect,mode){
+export function properShot(T,aspect,mode,look=null){
   const s=state(T,mode.modeId),F=frame(s),t=s.tau+shift, r=s.x;
   const astro=mode.view==='astronaut';
   const o=astro?observer(t,s.tau):null;
-  const basis=orientation(F,t,astro,o);
+  const basis=steer(orientation(F,t,astro,o),o,look);
   const crit=Math.acos(criticalCos(r));
   const exposure=(.43+.24*smooth(10,36,r)+.18*smooth(7,2.8,r))/(1+.22*smooth(1.8,.3,r));
   const pull=vec();

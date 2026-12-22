@@ -475,7 +475,7 @@ export class LongScore {
     const r=this.run;
     if(!r||r.origin===null)return this.position;
     const now=this.ctx?this.ctx.currentTime:performance.now()/1000;
-    return Math.max(this.position,now-r.origin);
+    return Math.max(this.position,(now-r.origin)*r.rate);
   }
   stats(){
     const r=this.run, position=this.time();
@@ -483,11 +483,11 @@ export class LongScore {
       position,buffered:r?Math.max(0,r.next/RATE-position):0,nodes:r?.nodes.size||0,
       bufferBytes:r?.bytes||0,underruns:this.underruns,context:this.ctx?.state||'silent'};
   }
-  async play(T=0){
+  async play(T=0,rate=1){
     this.pause();
     const n=Math.round(Math.max(0,Number(T)||0)*RATE);
     this.position=n/RATE;
-    const r={next:n,nodes:new Set(),origin:null,bytes:0,stream:null,timer:0};
+    const r={rate,next:n,nodes:new Set(),origin:null,bytes:0,stream:null,timer:0};
     this.run=r;
     try {
       if(!this.ctx){
@@ -500,21 +500,21 @@ export class LongScore {
         }
       }
       const ctx=this.ctx;
-      if(!ctx){r.origin=performance.now()/1000-this.position;return true}
+      if(!ctx){r.origin=performance.now()/1000-this.position/rate;return true}
       // Call resume synchronously in the original Play gesture.
       const resume=ctx.state==='running'?null:ctx.resume();
       r.gate=ctx.createGain();r.gate.connect(this.master);
       if(n>=this.cut){
         await resume;
         if(this.run!==r)return false;
-        r.origin=ctx.currentTime-this.position;
+        r.origin=ctx.currentTime-this.position/rate;
         return true;
       }
       r.stream=channel(this.mode,false);
       const [first]=await Promise.all([r.stream.read(n,Math.min(BLOCK,this.cut-n)),resume]);
       if(this.run!==r)return false;
       const start=ctx.currentTime+.035;
-      r.origin=start-this.position;
+      r.origin=start-this.position/rate;
       if(n>0){r.gate.gain.setValueAtTime(0,start);r.gate.gain.linearRampToValueAtTime(1,start+.005)}
       this.schedule(r,first);
       this.pump(r);
@@ -526,14 +526,15 @@ export class LongScore {
   }
   schedule(r,channels){
     const ctx=this.ctx, len=channels[0].length;
-    const t=r.origin+r.next/RATE;
+    const t=r.origin+r.next/(RATE*r.rate);
     r.next+=len;this.generated++;
-    const buf=ctx.createBuffer(2,len,RATE);
-    buf.copyToChannel(channels[0],0);buf.copyToChannel(channels[1],1);
     const now=ctx.currentTime;
     if(now>t)this.underruns++;
-    if(now>=t+len/RATE)return;
+    if(now>=t+len/(RATE*r.rate))return;
+    const buf=ctx.createBuffer(2,len,RATE);
+    buf.copyToChannel(channels[0],0);buf.copyToChannel(channels[1],1);
     const node=ctx.createBufferSource();
+    node.playbackRate.value=r.rate;
     node.buffer=buf;node.connect(r.gate);
     r.nodes.add(node);r.bytes+=len*8;
     node.onended=()=>{
@@ -541,14 +542,16 @@ export class LongScore {
       r.nodes.delete(node);r.bytes-=len*8;
       if(!r.nodes.size && this.run!==r)r.gate.disconnect();
     };
-    node.start(Math.max(t,now),Math.max(0,now-t));
+    node.start(Math.max(t,now),Math.max(0,now-t)*r.rate);
   }
   async pump(r){
     try{
+      // Limit both the audio-clock lead and the amount of PCM in memory.
+      const lead=Math.min(6,6/r.rate);
       while(this.run===r && r.next<this.cut){
-        const ahead=r.next/RATE-this.time();
-        if(ahead>=6){
-          r.timer=setTimeout(()=>this.pump(r),300);
+        const ahead=(r.next/RATE-this.time())/r.rate;
+        if(ahead>=lead){
+          r.timer=setTimeout(()=>this.pump(r),Math.min(300,lead*250));
           return;
         }
         // A deeply throttled background tab can wake up minutes after its
@@ -556,9 +559,9 @@ export class LongScore {
         // instead of rendering the entire missed interval of muted audio.
         if(ahead<-.05){
           this.underruns++;
-          r.next=Math.min(this.cut,Math.ceil((this.time()+.12)*RATE));
+          r.next=Math.min(this.cut,Math.ceil((this.time()+.12*r.rate)*RATE));
           if(r.next===this.cut)break;
-          const resume=r.origin+r.next/RATE;
+          const resume=r.origin+r.next/(RATE*r.rate);
           r.gate.gain.setValueAtTime(0,resume);
           r.gate.gain.linearRampToValueAtTime(1,resume+.005);
         }
