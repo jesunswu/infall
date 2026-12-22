@@ -1,71 +1,57 @@
 # INFALL
 
-An 80-second continuous fall into a supermassive black hole. Each frame is rendered in your browser with Three.js, WebGL 2 and custom GLSL.
+[Download the offline player](https://github.com/jesunswu/infall/raw/refs/heads/main/INFALL.html) · [中文说明](README.zh-CN.md) · [导出说明](EXPORT.zh-CN.md)
 
-![INFALL opening screen with two views of the same fall](cover.jpg)
+![INFALL showing three trajectories and two viewpoints](cover.jpg)
 
-[Download the standalone player](https://github.com/jesunswu/infall/raw/refs/heads/main/index.html) · [中文说明](README.zh-CN.md)
+Open `INFALL.html` in Chrome or Edge with hardware acceleration enabled. Choose one of the six options, then press **Play**. The first play requests full screen. The picture, motion and stereo sound are generated locally. Headphones and a landscape display work well. Start with low volume.
 
-Open `index.html` in Chrome or Edge with hardware acceleration enabled. The player includes its own code, shaders and audio synthesis. It runs offline. Headphones and a landscape display work well. Start at low volume as the bass builds during the fall.
+| Scene | Astronaut POV | Cinematic View | Film | End screen |
+| --- | --- | --- | --- | --- |
+| Classic · 1 million M☉ · 34 Rs | `classic-astro` | `classic-cinema` | 01:20 | 01:20 |
+| 4 million M☉ · 10 Rs | `10rs-astro` | `10rs-cinema` | 14:05.236 | 14:08 |
+| 4 million M☉ · 34 Rs | `34rs-astro` | `34rs-cinema` | 01:27:36.366 | 01:27:39 |
 
-## Choose a view
+**10 Rs · Astronaut POV** is selected on first launch. A hand passes in front of a small group of stars. Later, one breath and a movement of the fingers continue across the horizon. The helmet mix contains breathing, the air supply, a pulse and equipment contact. **Cinematic View** uses a separate stabilized camera and an original synthesized score. The full fall takes a further 4,411.129888 seconds to reach the same physical point. Both views share the orbit. Classic preserves the original time-compressed 80-second edit and its two soundtracks.
 
-- **Astronaut POV** puts you inside the helmet. Glances, a failed grasp, a reflex to shield your eyes and a sudden breath hold share a timeline with the suit audio.
-- **Cinematic View** follows the same orbit with an unobstructed lens. The soundtrack keeps the low resonances and the rising Shepard tone.
-
-Hover over either play button to preview the view. Click to start the fall from the beginning. The first click requests full screen. Controls disappear during playback. At the end, replay the current view, try the other one, visit GitHub or leave an optional Bitcoin tip.
+## Watching
 
 | Control | Action |
 | --- | --- |
-| Click or Space | Play or pause |
-| H | Choose a view |
-| R | Restart the current view |
-| F | Toggle full screen |
-| M | Mute or unmute |
-| S | Quality and export |
-| Left or right arrow | Seek by five seconds |
-| Comma or period | Step by one frame at 24 fps |
+| Arrow keys in the selector | Choose scene and viewpoint |
+| Play, click the picture or Space during playback | Start, pause or resume |
+| H / R | Return to selection / replay |
+| F / M / S | Full screen / mute / settings |
+| Left or right during playback | Seek by five seconds |
+| Comma or period | Step by one frame at the selected export rate |
 
-**Ultra 4K is the default.** It renders at 3840 × 2160 on a 16∶9 screen. Other aspect ratios use a similar pixel budget. This mode is GPU intensive. Choose Adaptive for a 60 fps target with dynamic resolution, or High for up to 2560 × 1440.
+Pause to use the timeline. The proper-time films have markers for the photon sphere and horizon. The long films add a marker for the 10 Rs crossing. Controls and credits stay outside exported frames. The Bitcoin address and QR code at the end are optional. The player never connects to a wallet.
 
-## Render and sound
+**Ultra 4K** renders 3840 × 2160 at 16∶9 and uses a comparable pixel budget on other displays. **High** caps at 2560 × 1440. **Adaptive** varies resolution and sampling to target 60 fps. The actual rate depends on the GPU. A slower renderer still follows the audio clock.
 
-The camera follows a plunging timelike orbit in Schwarzschild spacetime. The shot remaps elapsed time for cinema. A freely falling frame remains regular as the camera passes the photon sphere at 62 seconds and crosses the event horizon at 69 seconds.
+## What the model represents
 
-- `shot.js` and `geodesic.js` compute the orbit, observer motion and null geodesics. The integrator samples both sides of the critical angle more densely.
-- `ray.glsl` traces each viewing direction through the disk, evaluates relativistic shifts and accumulates radiance along the incoming and outgoing ray branches. `plasma.glsl` and `sky.js` produce the turbulent gas and star field.
-- `renderer.js` integrates multiple shutter samples in floating-point HDR. `finish.js` applies multiscale bloom, an ACES-style curve and film grain.
-- `suit.js`, `sleeve.js`, `glove.js` and `visor.glsl` build the local suit, articulate the hands and shade the visor. `observer.js`, `vitals.js` and `audio.js` synchronize the physical gestures and sound.
+The four proper-time films describe one idealized, nonrotating, uncharged 4 million solar mass black hole. The falling test body follows a [Schwarzschild geodesic](https://sites.science.oregonstate.edu/physics/coursewikis/GGR/book/ggr/orbits) with E = 1 and dimensionless specific angular momentum 1.16. One second on the observer's clock takes one second in playback. The Classic mass is a scene label. Its timing is artistic.
 
-The model assumes a non-rotating black hole. Plasma turbulence, scattering, the suit lighting, the sensation of time and the final tidal stretching are artistic approximations. The soundtrack represents the subjective experience of the fall.
+- `orbit.js` integrates proper time, orbital angle, parallel transport and advanced time in double precision. `modes.js` supplies the six clocks. The new camera has a fixed 68° vertical field at 16∶9. External light [can still reach an infalling observer](https://arxiv.org/abs/0903.4717) inside the horizon. Filming continues for 20.362950 seconds to 0.1 rg.
+- `geodesic.js`, `delay.js` and `ray.glsl` trace light back from the moving camera, including turning points and emission times. [Ray tables and beam filtering](https://arxiv.org/abs/2010.08735) resolve the critical region. Gas emission and absorption accumulate along the ray. The spectrum uses three visible greybody bands with a shifted temperature following [invariance of specific intensity divided by frequency cubed](https://academic.oup.com/mnras/article/442/1/121/1234820).
+- `proper.js`, `properBody.js`, `glove.js`, `suit.js` and `visor.glsl` coordinate the camera, local lighting, visor, arm rig and glove contact. The suit's elastic response is an interpretation based on [tidal axes](https://arxiv.org/pdf/astro-ph/9907365) and [geodesic deviation](https://arxiv.org/pdf/2312.00557). The cut is a narrative choice. Gref measures differential acceleration across 1.8 m.
+- `events.js` and `longAudio.js` schedule deterministic 48 kHz stereo audio in half-second blocks. Playback and export share the mixer. The final silence belongs to the player. The two classic tracks remain in `audio.js`.
 
-## Build and export
+This is an idealized film. Plasma turbulence, spectral response, star field, exposure, suit material and touch are approximations. The calculation omits propulsion, gas drag, radiation injury and the self-gravity of the flow. It makes no claim about the measured appearance of Sagittarius A* or human survival.
 
-The bundled player is ready to use. To modify the source, install Node.js 22 and run the following in the project folder.
+## Build, verify and export
+
+The bundled player runs without installing anything. For source work use Node.js 22, npm and Chrome or Edge.
 
 ```sh
 npm ci
 npm test
 npm run build
+node export.mjs --mode 34rs-cinema --wav --estimate
+node export.mjs --mode 10rs-astro --start 49452 --end 49560 --out contact --wav-range
 ```
 
-Tests cover the camera frame, conserved orbit quantities, ray integration, view selection and suit poses. Rebuilding generates `index.html`, including the tip QR code from the single address in `shell.html`. No wallet connection or transaction is initiated by the player.
+The build writes identical `INFALL.html` and `index.html` files. Tests check both clocks, the conserved quantities, angular diameters, transport, light propagation and rig geometry. Set the URL fragment to `#studio` for the clean render API. Use `window.studio.modes()`, `state(seconds,modeId)`, `frame({modeId,time})`, `wav({modeId,startSample,count})` and `pcm({modeId,startSample,count})` on that object. For a classic export, a legacy `view` of `astronaut` or `original` is still accepted.
 
-In the player, press **S** to save a 4K PNG or the selected view's stereo WAV. The sequence exporter needs a browser that supports directory access. For scripted exports install Chrome or Edge and use the commands below.
-
-```sh
-# Three test frames at 720p, beginning at 30 seconds
-node export.mjs --out test-frames --view original --start 720 --end 723 --width 1280 --height 720 --samples 2
-
-# Full 4K sequences and 48 kHz stereo audio
-node export.mjs --view astronaut --out astronaut-frames --wav
-node export.mjs --view original --out cinematic-frames --wav
-```
-
-The defaults are 24 fps and 16 samples per frame. A full sequence contains 1,920 tone-mapped sRGB PNGs and can use tens of gigabytes. The end frame is exclusive. Rerun the same command to resume. Use a separate output directory for each view, build and render configuration. Run `node export.mjs --help` for all options.
-
-## Further reading
-
-- [Real-time High-Quality Rendering of Non-Rotating Black Holes](https://arxiv.org/abs/2010.08735)
-- [Black hole shadow in the view of freely falling observers](https://arxiv.org/abs/1911.02190)
-- [NASA spacewalk spacesuit basics](https://www.nasa.gov/centers-and-facilities/johnson/spacewalk-spacesuit-basics/)
+New exports default to 4K, 60 fps, 16 spatial and temporal samples per pixel and a half-frame exposure. Set `--samples 64` for reference frames, or `--width 7680 --height 4320` for native 8K on compatible hardware. The script streams PNGs and PCM WAV to disk. Ranges include the start and exclude the end. Keep the settings file and rerun a command to resume. A full 34 Rs master has 315,382 frames. Estimate space before exporting. Press **S** in the player for interactive exports.

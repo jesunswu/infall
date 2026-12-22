@@ -1,7 +1,11 @@
 import { WebGLRenderer, WebGLRenderTarget, GLSL3, RawShaderMaterial, BufferGeometry,
   Float32BufferAttribute, Mesh, OrthographicCamera, NoBlending, CustomBlending, OneFactor,
-  HalfFloatType, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, Vector2, Vector3, Vector4 } from 'three';
+  FloatType, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, Vector2, Vector3, Vector4 } from 'three';
 import { sampleShot } from './shot.js';
+import { properShot } from './proper.js';
+import { resolve,modes } from './modes.js';
+import { makeFlightTable } from './delay.js';
+import { landmarks } from './beacons.js';
 import { createGeodesics } from './geodesic.js';
 import { createSky, skyGLSL } from './sky.js';
 import fieldShader from './plasma.glsl';
@@ -64,9 +68,15 @@ export class Infall {
     const trace=traceShader.replace('//__SKY__',skyGLSL);
     this.trace=setup(trace,{...sky.uniforms,uField:{value:this.field.texture},
       uRays:{value:this.geodesics.angles},uBranch:{value:this.geodesics.branches}},true);
+    this.flight=makeFlightTable(floatLinear);
+    this.triad=landmarks();
+    this.properTrace=setup('#define PROPER 1\n'+trace,{...sky.uniforms,uField:{value:this.field.texture},
+      uRays:{value:this.flight.tex},uBranch:{value:this.geodesics.branches},uTimes:{value:this.geodesics.times}},true);
+    this.fullFloat=floatLinear && !!gl.getExtension('EXT_float_blend') && !!gl.getExtension('EXT_color_buffer_float');
     this.reduce=setup(reduce);
     this.combine=setup(combine);
     this.finish=setup(finish);
+    this.finishProper=setup('#define PROPER 1\n'+finish);
     this.scene=target();
     this.levels=Array.from({length:7},target);
     this.ups=this.levels.slice(1).map(target);
@@ -90,27 +100,43 @@ export class Infall {
     }
   }
   render(t,w,h,samples=2,fps=60,layers=6,view='astronaut') {
+    const mode=typeof view==='string'?resolve({view}):view;
+    const proper=mode.clock==='proper';
+    const sample=t=>proper?(t<0&&mode.family==='10rs'?
+      properShot(t+modes[4].tH-mode.tH,w/h,modes[mode.view==='astronaut'?4:5]):properShot(t,w/h,mode))
+      :sampleShot(Math.max(0,t),w/h,mode.view);
+    const type=proper&&samples>=8&&this.fullFloat?FloatType:HalfFloatType;
+    if(this.scene.texture.type!==type){this.scene.dispose();this.scene.texture.type=type;}
     this.resize(w,h);
     const renderer=this.renderer;
     renderer.setRenderTarget(this.scene);
     renderer.clear(true,false,false);
-    const shot=sampleShot(t,w/h,view);
+    const shot=sample(t);
+    if(proper&&shot.cut){
+      renderer.setRenderTarget(null);
+      renderer.clear(true,false,false);
+      return shot;
+    }
     // Stratified exposures use distinct geodesics, Doppler factors and plasma
     // phases at every shutter time. Accumulate in linear half-float HDR.
-    const shutter=.52/fps;
-    if(shot.light>0) for(let i=0;i<samples;i++){
+    const shutter=(proper?.5:.52)/fps;
+    let used=samples;
+    if(proper && t+shutter*.5>=mode.tCut)
+      while(used>1&&t+shutter*((used-.5)/samples-.5)>=mode.tCut) used--;
+    if(shot.light>0) for(let i=0;i<used;i++){
       const phase=(i+.5)/samples-.5;
-      const cur=samples===1?shot:sampleShot(Math.max(0,t+shutter*phase),w/h,view);
-      this.geodesics.update(cur);
+      const cur=samples===1?shot:sample(t+shutter*phase);
+      (proper?this.flight:this.geodesics).update(cur);
       let jx=samples===1?0:fract(.5+(i+.5-samples*.5)*.754877666)-.5;
       let jy=samples===1?0:fract(.5+(i+.5-samples*.5)*.569840291)-.5;
       const hands=!!cur.observer&&this.suit.draw(renderer,cur,w,h,jx,jy);
-      this.trace(this.scene,{
+      (proper?this.properTrace:this.trace)(this.scene,{
+        ...(proper?{reception:cur.advanced,triad:this.triad}:{}),
         uSuit:hands?this.suit.pass.texture:null,uHands:hands,handDistance:this.suit.distance,
         viewport:this.dims, offset:new Vector2(jx,jy), randomShift:phase,
         radial:cur.radial, velocity:cur.U, cameraAxes:cur.basis, R:cur.r,V:cur.v, gammaCam:cur.gamma,
         critical:cur.crit, focal:cur.vf, time:cur.t, tidal:cur.tidal,
-        exposure:cur.exposure/samples, fade:cur.light,layers
+        exposure:cur.exposure/used, fade:cur.light,layers
       });
     }
     let input=this.scene;
@@ -125,11 +151,12 @@ export class Infall {
       input=this.ups[i];
     }
     const o=shot.observer;
-    this.finish(null,{
+    (proper?this.finishProper:this.finish)(null,{
+      ...(proper?{visorKey:shot.probe?.hot??new Vector3(0,0,-1),visorRim:shot.probe?.ice??new Vector3(0,0,-1)}:{}),
       wearingHelmet:!!o,eye:o?new Vector4(o.dx/(shot.vf*w/h),o.dy/shot.vf,o.breath,o.bank*12.):new Vector4(),
       breathFilm:o?new Vector3(o.fog,o.panic,o.beat):new Vector3(),flaws:this.field.texture,
       src:this.scene.texture,bloom:input.texture,wide:this.levels[4].texture,
-      veil:this.levels[5].texture,seed:fract(Math.floor(t*48)*.78132),fade:shot.light,frame:this.dims});
+      veil:this.levels[5].texture,seed:fract(Math.floor((proper?shot.t+1e-8:t)*48)*.78132),fade:shot.light,frame:this.dims});
     return shot;
   }
 }

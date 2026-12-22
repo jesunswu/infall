@@ -18,44 +18,45 @@
   <symbol id="expand" viewBox="0 0 24 24"><path d="M3.5 9V3.5H9M15 3.5h5.5V9m0 6v5.5H15m-6 0H3.5V15"/></symbol>
   <symbol id="contract" viewBox="0 0 24 24"><path d="M9 3.5V9H3.5M15 3.5V9h5.5M20.5 15H15v5.5M9 20.5V15H3.5"/></symbol>
   <symbol id="phones" viewBox="0 0 24 24"><path d="M3 14v-2a9 9 0 0 1 18 0v2M4.9 12.6H7V21H5a2 2 0 0 1-2-2v-4.4a2 2 0 0 1 1.9-2Zm14.2 0H17V21h2a2 2 0 0 0 2-2v-4.4a2 2 0 0 0-1.9-2Z"/></symbol>
+  <symbol id="helmet" viewBox="0 0 24 24"><path d="M3 13v-2a9 9 0 1 1 18 0v2c0 4.7-3.1 7.4-9 7.4S3 17.7 3 13ZM6.5 19.5l-.5 2.4M17.5 19.5l.5 2.4"/><rect x="5.7" y="7.6" width="12.6" height="8.6" rx="3.55"/></symbol>
+  <symbol id="camera" viewBox="0 0 24 24"><rect x="2.2" y="6" width="13.3" height="12" rx="2"/><path d="m15.5 10 6.3-3.2v10.4L15.5 14zM5.8 9.5h2"/></symbol>
   <symbol id="closeIcon" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></symbol>
   <symbol id="arrow" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
   <symbol id="heart" viewBox="0 0 24 24"><path d="M12 20.5S2 14.3 2 8.2C2 3.3 8.8 1.5 12 6.75c3.2-5.25 10-3.45 10 1.45 0 6.1-10 12.3-10 12.3Z"/></symbol>
   <symbol id="github" viewBox="0 0 24 24"><path d="M12 .7C5.65.7.5 5.84.5 12.2c0 5.08 3.3 9.4 7.87 10.92.57.1.78-.25.78-.56l-.02-2.13c-3.2.71-3.86-1.35-3.86-1.35-.52-1.33-1.28-1.68-1.28-1.68-1.04-.73.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.02 1.76 2.68 1.25 3.34.95.1-.75.4-1.25.73-1.54-2.55-.3-5.24-1.28-5.24-5.69 0-1.26.46-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.16 1.18A10.8 10.8 0 0 1 12 6.26c.98 0 1.95.13 2.87.37 2.2-1.49 3.16-1.18 3.16-1.18.64 1.59.24 2.76.12 3.05.75.81 1.19 1.84 1.19 3.1 0 4.43-2.7 5.39-5.26 5.68.42.36.78 1.05.78 2.13l-.01 3.15c0 .31.21.67.79.56a11.5 11.5 0 0 0 7.86-10.92C23.5 5.84 18.35.7 12 .7Z"/></symbol>
 </svg>
-<canvas id="view" aria-label="INFALL. Click to play or pause."></canvas>
+<canvas id="view" aria-label="INFALL. During the film, click to pause or resume."></canvas>
 <div id="status" role="status">Rendering the star field…</div>
 <main class="ui">
 <nav aria-label="Playback controls">
   <div class="ear"><svg class="icon"><use href="#phones"/></svg><span>Headphones recommended</span></div>
-  <button id="back" title="Choose a view (H)"><svg class="icon"><use href="#arrow"/></svg>Choose view</button>
+  <button id="back" title="Choose a scene and view (H)"><svg class="icon"><use href="#arrow"/></svg>Choose view</button>
   <div class="tools">
     <button id="mute" aria-label="Mute" title="Mute (M)"><svg class="icon"><use href="#sound"/></svg></button>
     <button id="settings" aria-label="Quality and export" title="Quality and export (S)"><span id="qualityBadge">4K</span><svg class="icon"><use href="#tune"/></svg></button>
     <button id="full" aria-label="Full screen" title="Full screen (F)"><svg class="icon"><use href="#expand"/></svg></button>
   </div>
 </nav>
-<section id="home" aria-label="Choose your view">
+<section id="home" aria-label="Choose your scene and view">
   <div class="title"><h1>INFALL</h1><div class="subtitle">Falling into a black hole</div></div>
-  <div class="view-options" role="group" aria-label="Play the 80-second film">
-    <button id="start" class="playgroup" data-view="astronaut" aria-label="Play Astronaut POV" data-active="true">
-      <span class="round"><svg class="icon"><use href="#play"/></svg></span>
-      <span class="playtext">Astronaut POV<small>Helmet &amp; breathing</small></span>
-    </button>
-    <button id="original" class="playgroup" data-view="original" aria-label="Play Cinematic View">
-      <span class="round"><svg class="icon"><use href="#play"/></svg></span>
-      <span class="playtext">Cinematic View<small>Clear view &amp; score</small></span>
-    </button>
+  <div id="modes" role="radiogroup" aria-label="Choose one of six films"></div>
+  <div class="choice">
+    <button id="start" class="playgroup" aria-describedby="selection"><span class="round"><svg class="icon"><use href="#play"/></svg></span>Play</button>
+    <div id="selection" aria-live="polite" aria-atomic="true">
+      <div id="selected"></div>
+      <div id="notice"></div>
+    </div>
   </div>
 </section>
 <section id="paused" aria-label="Paused">
-  <input id="seek" type="range" min="0" max="80" step=".001" value="0" aria-label="Playback position">
+  <input id="seek" type="range" min="0" step="any" value="0" aria-label="Playback position">
   <div class="line">
     <div class="tools">
       <button id="resume" class="playgroup"><span class="round"><svg class="icon"><use href="#play"/></svg></span>Resume</button>
       <button id="restart" aria-label="Restart" title="Restart (R)"><svg class="icon"><use href="#again"/></svg></button>
     </div>
-    <div class="time"><span id="where"></span><span id="position">00:00</span> &nbsp;/&nbsp; <span>01:20</span></div>
+    <div id="markers" aria-label="Jump to a moment"><button id="join">10 Rs</button><button id="photon">Photon sphere</button><button id="horizon">Event horizon</button></div>
+    <div class="time"><span id="where"></span><span id="position">00:00</span> &nbsp;/&nbsp; <span id="length"></span></div>
   </div>
 </section>
 <section id="ended" aria-label="End credits">
@@ -82,18 +83,27 @@
   <hr>
   <div class="label">Export <small id="when"></small></div>
   <div class="choices"><button id="still">4K still · PNG</button><button id="wav">Soundtrack · WAV</button></div>
-  <details id="sequence"><summary>Export a frame sequence</summary>
+  <p id="audioNote" hidden></p>
+  <details id="sequence"><summary>Frame sequence &amp; export settings</summary>
     <div class="fields">
-      <label>Start (seconds)<input type="number" id="from" value="0" min="0" max="80" step=".01"></label>
-      <label>End (seconds)<input type="number" id="to" value="80" min="0" max="80" step=".01"></label>
-      <label>Frame rate (fps)<select id="fps"><option>24</option><option>25</option><option>30</option><option>48</option><option>60</option></select></label>
+      <label>Resolution<select id="size"><option value="3840" selected>4K · 3840 × 2160</option><option value="7680">8K · 7680 × 4320</option></select></label>
       <label>Samples per frame<select id="samples"><option>4</option><option>8</option><option selected>16</option><option>32</option><option>64</option></select></label>
+      <label>Frame rate (fps)<select id="fps"><option>24</option><option>25</option><option>30</option><option>48</option><option selected>60</option></select></label>
+      <label>Range unit<select id="units"><option value="s">Seconds</option><option value="f">Frames</option><option value="a">Audio samples</option></select></label>
+    </div>
+    <div class="rangeRow"><label id="holdLabel"><input id="hold" type="checkbox"> Include black tail</label><button id="entire">Full range</button></div>
+    <div class="fields">
+      <label>Start (included)<input type="number" id="from" value="0" min="0" step="any"></label>
+      <label>End (excluded)<input type="number" id="to" min="0" step="any"></label>
     </div>
     <p id="estimate"></p>
     <button class="action main" id="render">Choose folder &amp; export</button>
   </details>
-  <output role="status" id="exportMsg"></output>
-  <p id="shortcuts">Space &nbsp; Play / pause &nbsp;&nbsp; R &nbsp; Restart &nbsp;&nbsp; H &nbsp; Choose view<br>F &nbsp; Full screen &nbsp;&nbsp; M &nbsp; Mute &nbsp;&nbsp; S &nbsp; Settings<br>← → &nbsp; Skip 5 s &nbsp;&nbsp; , . &nbsp; Step one frame at 24 fps</p>
+  <div class="exportStatus">
+    <button id="cancel" class="action" hidden>Cancel export</button>
+    <output role="status" id="exportMsg"></output>
+  </div>
+  <p id="shortcuts">Space &nbsp; Play / pause &nbsp;&nbsp; R &nbsp; Restart &nbsp;&nbsp; H &nbsp; Choose view<br>F &nbsp; Full screen &nbsp;&nbsp; M &nbsp; Mute &nbsp;&nbsp; S &nbsp; Settings<br>← → &nbsp; Skip 5 s &nbsp;&nbsp; , . &nbsp; Step one frame at <span id="stepRate">60</span> fps</p>
 </dialog>
 <dialog id="support" aria-labelledby="tipTitle">
   <header><h2 id="tipTitle">Leave a tip</h2><button id="closeTip" class="square" aria-label="Close"><svg class="icon"><use href="#closeIcon"/></svg></button></header>

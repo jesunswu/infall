@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node validate.mjs",
+    "test": "node validate.mjs && node physics.mjs",
     "export": "node export.mjs"
   },
   "dependencies": {

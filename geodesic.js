@@ -34,11 +34,15 @@ function texture(data,w,h,filter) {
 // This change of variables resolves the limit of nearly radial rays.
 function makeBranches(filter) {
   const W=1537,H=1025, texels=new Float32Array(2*W*H),h=6/(W-1),z=h*.5;
+  // Companion integral J on the leg from infinity. With z=phi*stretch
+  // the advanced-time integral becomes dJ/dz=k/(y+du/dz).
+  const times=new Float32Array(2*W*H);
   for(let j=0;j<H;j++) {
     let y=j/(4*(H-1)), k=1-16*y*y, u=0,p=y;
-    let outer=0,inner=0;
+    let outer=0,inner=0,delay=0;
     for(let i=0;i<W;i++){
       const offset=2*(j*W+i);
+      times[offset]=delay;
       texels[offset]=u;
       texels[offset+1]=p;
       // Continue past a shallow turning point for correct finite differences.
@@ -49,13 +53,14 @@ function makeBranches(filter) {
       if(!outer&&u+du>=1/40) outer=h*(i+(1/40-u)/du);
       if(!inner&&u+du>=1/4.5) inner=h*(i+(1/4.5-u)/du);
       if(!inner&&p+dp<=0 && dp<0) inner=h*(i-p/dp);
+      if(j>0 && p+dp>=0)delay+=k*h*(1/(y+p)+4/(y+p+z*A)+1/(y+p+dp))/6;
       u+=du;
       p+=dp;
     }
     texels[2*(j*W+W-1)]=outer||inner;
     texels[2*(j*W+W-1)+1]=inner;
   }
-  return texture(texels,W,H,filter);
+  return {branches:texture(texels,W,H,filter),times:texture(times,W,H,filter)};
 }
 
 // Spherical symmetry leaves only one ray per polar angle per frame.
@@ -64,9 +69,9 @@ export function createGeodesics(floatLinear) {
   const count=1536;
   const rays=new Float32Array(4*(count+1));
   const filter=floatLinear?LinearFilter:NearestFilter;
-  const angles=texture(rays,count+1,2,filter),branches=makeBranches(filter);
+  const angles=texture(rays,count+1,2,filter),{branches,times}=makeBranches(filter);
   let lastR=-1;
-  return {angles,branches,update({r,v,crit}) {
+  return {angles,branches,times,update({r,v,crit}) {
     if(lastR===r)return;
     lastR=r;
     const u=1/r;

@@ -355,12 +355,12 @@ export class Score {
     this.count = 0;
   }
   prepare(index = 0) {
-    if (this.count === PARTS) return;
+    if (this.disposed || this.count === PARTS) return;
     this.next = index;
     if (this.worker) { this.worker.postMessage(index); return; }
     if (this.fallback) return;
     const receive = ({index, channels}) => {
-      if (this.parts[index]) return;
+      if (this.disposed || this.parts[index]) return;
       if (typeof AudioBuffer === 'function') {
         const buf = new AudioBuffer({numberOfChannels: 2, length: RATE, sampleRate: RATE});
         buf.copyToChannel(channels[0], 0);
@@ -377,10 +377,10 @@ export class Score {
     const fallback = () => {
       this.worker?.terminate();
       this.worker = null;
-      if (this.fallback) return;
+      if (this.disposed || this.fallback) return;
       this.fallback = true;
       const pump = () => {
-        if (this.count === PARTS) return;
+        if (this.disposed || this.count === PARTS) return;
         while (this.parts[this.next]) this.next = (this.next+1)%PARTS;
         receive({index: this.next, channels: renderSecond(this.next, RATE, this.bodyAt)});
         if (this.count < PARTS) setTimeout(pump, 0);
@@ -448,6 +448,15 @@ export class Score {
   setVolume(value) {
     this.volume = Math.max(0, Math.min(1, value));
     if (this.master) this.master.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.009);
+  }
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.pause();
+    this.worker?.terminate();
+    this.worker = null;
+    this.parts.length = 0;
+    if (this.ctx) setTimeout(() => this.ctx.close().catch(() => {}), 18);
   }
   async wav() {
     if (!this.run) this.prepare(0);

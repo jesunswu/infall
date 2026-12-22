@@ -295,7 +295,7 @@ export function makeGlove(material,side) {
   hand.scale.x=-side;
   hand.frustumCulled=false;
   const bones=material.uniforms.bones.value;
-  function pose(t,curl,spread,tension,byDigit){
+  function pose(t,curl,spread,tension,byDigit,action){
     for(let i=0;i<digits.length;i++){
       const [x,y,z,len,w,d,splay]=digits[i];
       const thumb=i===4;
@@ -307,10 +307,20 @@ export function makeGlove(material,side) {
       const turn=thumb?-1.03+grip*.35-.13*spread:-splay*(.36+spread*1.095)*(1.-.6*grip);
       const bend=thumb?-.40-.53*grip:-.032-grip*1.02-jitter-.041*i+.115*spread;
       const twist=thumb?.61+.64*grip:.14-.095*i;
-      bones[j].copy(shift(x,y,z,R(bend,twist,turn)));
       const k1=y+len*(thumb?.49:.447),k2=y+len*(thumb?.78:.722);
-      bones[j+1].copy(bones[j]).multiply(shift(x,k1,z,R(-.088-grip*(thumb?.64:1.38)-jitter-.026*i,0,thumb?.17:0)));
-      bones[j+2].copy(bones[j+1]).multiply(shift(x,k2,z,R(-.064-grip*(thumb?.37:.78),0,0)));
+      const angles=[-bend,twist,turn,.088+grip*(thumb?.64:1.38)+jitter+.026*i,.064+grip*(thumb?.37:.78),thumb?.17:0];
+      if(action) {
+        const weight=action.weight;
+        if(weight>0&&(i===0||thumb)){
+          const target=thumb?action.thumb:action.index;
+          for(let k=0;k<angles.length;k++)angles[k]+=(target[k]-angles[k])*weight;
+        }
+        material.uniforms.flex.value[i].set(y*.001,len*.001,angles[0],angles[3]);
+        material.uniforms.pressure.value=action.pressure;
+      }
+      bones[j].copy(shift(x,y,z,R(-angles[0],angles[1],angles[2])));
+      bones[j+1].copy(bones[j]).multiply(shift(x,k1,z,R(-angles[3],0,angles[5])));
+      bones[j+2].copy(bones[j+1]).multiply(shift(x,k2,z,R(-angles[4],0,0)));
       const pads=material.uniforms.pads?.value;
       if(pads) {
         pads[j-1].set(x,y,z).multiplyScalar(.001).applyMatrix4(bones[j]);

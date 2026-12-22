@@ -20,5 +20,5 @@ qr.make();
 const svg=qr.createSvgTag({cellSize:6,margin:24,scalable:true});
 const html=shell.replace('/*__STYLE__*/',()=>css).replace('<!--__BTC_QR__-->',()=>svg).replace('/*__BUNDLE__*/',()=>
   '/*! Three.js\n'+license+'*/\n'+result.outputFiles[0].text.replace(/<\/script/gi,'<\\/script'));
-await writeFile('index.html',html);
-console.log('index.html',Buffer.byteLength(html),'bytes');
+await Promise.all(['INFALL.html','index.html'].map(file=>writeFile(file,html)));
+console.log('INFALL.html and index.html',Buffer.byteLength(html),'bytes each');

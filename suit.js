@@ -1,10 +1,11 @@
 import {
-  Group, Scene, Vector3, Matrix4, Euler, Quaternion, PerspectiveCamera, GLSL3, RawShaderMaterial,
+  Group, Scene, Vector3, Vector4, Matrix4, Euler, Quaternion, PerspectiveCamera, GLSL3, RawShaderMaterial,
   WebGLRenderTarget, HalfFloatType, LinearFilter, NoBlending
 } from 'three';
 import {makeGlove} from './glove.js';
 import {makeSleeve} from './sleeve.js';
 import {smooth} from './shot.js';
+import {properPose,padPlane,padCentre} from './properBody.js';
 const vertexShader=`
 precision highp float;
 precision highp int;
@@ -18,6 +19,12 @@ in vec2 grades;
 in vec4 rig;
 uniform mat4 bones[16];
 uniform vec3 pads[15];
+#ifdef PROPER_BODY
+uniform vec4 flex[5],touchPlane;
+uniform vec3 touchCentre;
+uniform float pressure;
+out vec4 tipCoord;
+#endif
 float occlusion(vec3 p,vec3 n,int j){
   vec3 a=pads[j],line=pads[j+1]-a;
   vec3 D=a+line*clamp(dot(p-a,line)/max(.00002,dot(line,line)),0.,1.)-p;
@@ -43,6 +50,50 @@ void main(){
     int current=(int(rig.x)+2)/3;
     int other=(int(rig.y)+2)/3;
     vec3 nn=normalize(n);
+    #ifdef PROPER_BODY
+      tipCoord=vec4(0.);
+      if(current>0){
+        vec4 f=flex[current-1];
+        float q=(position.y-f.x)/f.y;
+        const float axisX[5]=float[](.042,.0138,-.0146,-.0406,.037);
+        tipCoord=vec4(1000.*vec3(position.x-axisX[current-1],(q-.89)*f.y,position.z),q);
+        float hinge=current==5?.49:.447;
+        float d=q-hinge;
+        float groove=exp(-d*d*810.);
+        // Offset the compressed fibres along the joint bisector. Without
+        // a longer easing interval, the inner lining folds through itself
+        // when the padded index bends tightly against the thumb.
+        float inside=0.;
+        if(current<5&&abs(d)<.22){
+          vec4 centreZ=vec4(0.,.002,.001,-.003);
+          float inward=max(0.,centreZ[current-1]-position.z);
+          inside=smoothstep(.003,.014,inward);
+          int proximal=3*current-2;
+          vec3 tangent=normalize(bones[proximal][1].xyz+bones[proximal+1][1].xyz);
+          float ease=smoothstep(-.104,.104,d)-smoothstep(-.218,.218,d);
+          p+=tangent*(2.*sin(.5*f.w)*inward*ease*smoothstep(.35,.83,f.w));
+        }
+        // Gather the inside of a bent digit, pull the outside taut.
+        float pleat=groove*sin(113.*d+position.x*79.)*min(1.,f.w)*(1.-.68*inside);
+        float bend=(1.-smoothstep(.08,.21,abs(q-.028)))*min(f.z,1.);
+        float tension=sin(137.*q+position.x*141.)*bend;
+        p+=nn*(.00057*pleat+.00029*tension)*rig.w;
+        ambient*=1.-.15*abs(pleat)-.054*abs(tension);
+        if(pressure>0.&&(current==1||current==5)&&q>.65) {
+          // Constrain each overcap to its own half-space. The common flat
+          // patch grows as the glove lining yields under continued flexion.
+          vec3 facing=touchPlane.xyz*(current==1?1.:-1.);
+          float gap=dot(p-touchCentre,facing);
+          float edge=1.-smoothstep(.019,.029,length(p-touchCentre));
+          float indent=max(0.,-gap)*edge;
+          p+=facing*indent;
+          float load=edge*(1.-smoothstep(-.00022,.00136,gap))*smoothstep(0.,.19,pressure);
+          nn=normalize(mix(nn,-facing,load*.94));
+          n=nn;
+          ambient*=1.-.38*load;
+        }
+      }
+    #endif
     for(int f=0;f<5;f++){
       float part=(current==f+1?1.-rig.z:0.)+(other==f+1?rig.z:0.);
       float strength=1.-part*rig.w;
@@ -67,6 +118,26 @@ uniform vec3 hot,ice,bounce;
 uniform float flux,blueShift;
 uniform sampler2D wrinkles;
 in vec3 N,P;
+#ifdef PROPER_BODY
+#ifdef GLOVE
+in vec4 tipCoord;
+#endif
+uniform vec4 blockers[6];
+float shadowing(vec3 toward) {
+  float shadow=0.;
+  for(int i=0;i<6;i++){
+    vec4 b=blockers[i];
+    if(b.w<=0.)continue;
+    vec3 gap=b.xyz-P;
+    float s=dot(gap,toward);
+    float separation=length(gap-s*toward);
+    float width=.009+.18*max(0.,s);
+    float near=smoothstep(b.w*.57,b.w*1.64,s);
+    shadow=max(shadow,near*(1.-smoothstep(b.w-width,b.w+width,separation)));
+  }
+  return 1.-.68*shadow;
+}
+#endif
 in vec2 fabric;
 in float ambient;
 flat in int matID;
@@ -109,9 +180,33 @@ void main(){
   n=normalize(n+(hard?.035:.165)*(fuzz+.76*flock+vec3(.3*weave,.21*rib,0.)*(1.-alias)));
   vec3 a=normalize(hot-P*.77);
   vec3 b=normalize(ice-P*.70);
+  #ifdef PROPER_BODY
+  a=normalize(hot);b=normalize(ice);
+  float scuff=smoothstep(.27,.46,abs(flock.x+.31*fuzz.g))*smoothstep(.04,.43,abs(fuzz.b));
+  rough+=scuff*(hard?.085:.036);
+  color=mix(color,color*vec3(1.08,1.05,.976),scuff);
+  #ifdef GLOVE
+  // Shallow ridges on the moulded pads, in unbent finger coordinates.
+  // Derivative filtering keeps the narrow tread stable during flexion.
+  float path=(tipCoord.y+.014*tipCoord.x*tipCoord.x+.23*tipCoord.z)*.38;
+  float span=1.-smoothstep(.22,.58,fwidth(path));
+  float mould=span*smoothstep(.794,.835,tipCoord.w)*(1.-smoothstep(.977,1.,tipCoord.w));
+  float tread=sin(6.283185*path);
+  float grip=mould*smoothstep(-.4,.94,tread);
+  color*=1.+.123*grip;
+  rough+=.062*grip;
+  vec3 ribAxis=dFdx(path)*dFdx(P)+dFdy(path)*dFdy(P);
+  n=normalize(n+.076*mould*cos(6.283185*path)*ribAxis*inversesqrt(dot(ribAxis,ribAxis)+1.e-12));
+  #endif
+  #endif
   vec3 key=mix(vec3(1.,.565,.213),vec3(.49,.695,1.05),blueShift);
+  #ifdef PROPER_BODY
+  vec3 l=shade(n,a,view,key*1.22*shadowing(a),color,metal,rough);
+  l+=shade(n,b,view,vec3(.57,.745,1.)*.93*shadowing(b),color,metal,rough);
+  #else
   vec3 l=shade(n,a,view,key*1.22,color,metal,rough);
   l+=shade(n,b,view,vec3(.57,.745,1.)*.93,color,metal,rough);
+  #endif
   l+=shade(n,normalize(bounce),view,vec3(.15,.175,.218),color,metal,rough);
   l+=color*(.026+.025*n.y)*vec3(.81,.93,1.21);
   float rim=pow(1.-clamp(dot(n,view),.0,1.),4.);
@@ -231,16 +326,21 @@ export function createSuit(wrinkles) {
   const pass=new WebGLRenderTarget(1,1,{depthBuffer:true,stencilBuffer:false,type:HalfFloatType,
     minFilter:LinearFilter,magFilter:LinearFilter});
   const light={hot:{value:v(0,0,-1)},ice:{value:v(-.5,0,-1)},bounce:{value:v(0,-1,1)},
-    flux:{value:1},blueShift:{value:0},wrinkles:{value:wrinkles}};
+    flux:{value:1},blueShift:{value:0},wrinkles:{value:wrinkles},
+    blockers:{value:Array.from({length:6},()=>new Vector4(0,0,0,0))}};
+  const materials=[];
   function shader(slot){
     const glove=slot===-1;
     const s=new RawShaderMaterial({
       vertexShader,fragmentShader,glslVersion:GLSL3,blending:NoBlending,
       defines:glove?{GLOVE:1}:{},
       uniforms:{...light,slot:{value:slot},pads:{value:glove?Array.from({length:15},()=>new Vector3()):[]},
-        bones:{value:glove?Array.from({length:16},()=>new Matrix4()):[]}}
+        bones:{value:glove?Array.from({length:16},()=>new Matrix4()):[]},
+        flex:{value:glove?Array.from({length:5},()=>new Vector4()):[]},
+        pressure:{value:0},touchPlane:{value:new Vector4(...padPlane)},touchCentre:{value:v(...padCentre)}}
     });
     s.defaultAttributeValues={grades:[0,1]};
+    materials.push(s);
     return s;
   }
   const fabrics=Object.fromEntries(vertexNames.map((key,i)=>[key,shader(i)]));
@@ -252,8 +352,20 @@ export function createSuit(wrinkles) {
     root.add(glove.hand,sleeve);scene.add(root);
     arms[side]={root,sleeve,...glove};
   }
-  let nearest=1.;
+  let nearest=1.,proper=false;
   function motion(shot,aspect){
+    if(proper!==!!shot.proper){
+      proper=!!shot.proper;
+      for(const mat of materials) {
+        if(proper)mat.defines.PROPER_BODY=1;
+        else delete mat.defines.PROPER_BODY;
+        mat.needsUpdate=true;
+      }
+    }
+    if(shot.proper){
+      nearest=properPose(shot,aspect,arms,camera,light);
+      return nearest<1;
+    }
     const t=shot.t, o=shot.observer;
     nearest=1.;
     let visible=false;
