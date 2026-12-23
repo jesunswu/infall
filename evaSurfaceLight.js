@@ -4,7 +4,7 @@ import {reflection} from './evaReflection.js';
 export const environment=/* glsl */`
 ${reflection}
 uniform mat3 shipAxes;
-uniform vec3 shipOrigin;
+uniform vec3 shipOrigin,jetDirection;
 uniform vec4 sun,cool,fill,leak,lamp,lighting,room,work,blast,shadowCone;
 uniform vec2 busLeds;
 float streak(float d,float width,float blur){
@@ -122,7 +122,16 @@ vec3 illuminate(Finish f,vec3 p,float hull,float local,float hand,float metal,fl
    vec3 L=leak.xyz-p;
    if(leak.w>.0001)hdr+=shadeLight(f,normalize(L),.138)*vec3(1.,.156,.058)*leak.w/(.43+dot(L,L));
    L=room.xyz-p;
-   if(room.w>.0001)hdr+=shadeLight(f,normalize(L),.168)*vec3(.866,.934,1.)*room.w*(.27+.73*local)/(.71+dot(L,L));
+   if(room.w>.0001){
+     hdr+=shadeLight(f,normalize(L),.15)*vec3(.866,.934,1.)*room.w*(.19+.81*local)/(.66+dot(L,L));
+     // Evaluate the two wall strips at their closest points along the lock.
+     float z=clamp(localP.z,2.57,5.06);
+     vec3 port=vec3(6.83,.374,z)-localP;
+     vec3 starboard=vec3(9.13,-.71,z)-localP;
+     vec3 rim=shadeLight(f,normalize(transpose(shipAxes)*port),.102)*vec3(.072,.182,.335)/(.153+dot(port,port));
+     rim+=shadeLight(f,normalize(transpose(shipAxes)*starboard),.128)*vec3(.301,.159,.075)/(.142+dot(starboard,starboard));
+     hdr+=rim*room.w*(.52+.48*local);
+   }
    L=work.xyz-p;
    hdr+=shadeLight(f,normalize(L),.138)*vec3(1.,.852,.681)*work.w*(.143+.857*local)/(.155+dot(L,L));
    if(bay>.001){
@@ -150,7 +159,8 @@ vec3 illuminate(Finish f,vec3 p,float hull,float local,float hand,float metal,fl
  if(blast.w>.0001){
    vec3 d=blast.xyz-p;
    float rr=dot(d,d);
-   vec3 emission=vec3(1.,.312,.062)*blast.w;
+   float facing=dot(-d,jetDirection)*inversesqrt(max(.00001,rr));
+   vec3 emission=vec3(1.,.312,.062)*blast.w*(.36+.88*smoothstep(-.45,.91,facing));
    float angular=.235*inversesqrt(.081+rr);
    vec3 flux=shadeLight(f,normalize(d),.081+angular);
    float visible=blast.w>.008?flashVisibility(p):1.;

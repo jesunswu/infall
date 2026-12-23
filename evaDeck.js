@@ -93,6 +93,6 @@ export function catwalk(ship,scene,surf){
      piece.quaternion.premultiply(paths?s.qBreak:s.hull);
      piece.scale.setScalar(1-ramp(19,39,d));
    }
-   plume.visible=d>-10.21&&d<-5.19;plumeMat.uniforms.age.value=d+10.21;plumeMat.uniforms.height.value=shot.tile?.height??h;
+   plume.visible=!s.blast&&d>-10.21&&d<-5.19;plumeMat.uniforms.age.value=d+10.21;plumeMat.uniforms.height.value=shot.tile?.height??h;
  };
 }

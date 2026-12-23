@@ -1,73 +1,111 @@
-import {AdditiveBlending,Mesh,ShaderMaterial,SphereGeometry,Data3DTexture,RedFormat,LinearFilter,RepeatWrapping} from 'three';
-import {V} from './evaMotion.js';
+import {AdditiveBlending,Mesh,ShaderMaterial,CylinderGeometry,Data3DTexture,RedFormat,LinearFilter,RepeatWrapping} from 'three';
+import {V,ramp} from './evaMotion.js';
 import {seeded} from './evaKit.js';
+import {failurePorts} from './evaFeed.js';
 
-// Ray integrate short optically thin jets of hot gas at the broken feeds.
-// The ellipsoid is only a bounding volume. Sample in 3D, including when
-// the player turns their head. The source dies as the manifold empties.
+// The frustum is a depth-tested integration bound, not the luminous surface.
+// Local z is the distance from the face of the pressure seal, in metres.
+const bounds=`const float slope=.154, aperture=.067;`;
+const vertexShader=`
+ ${bounds}
+ uniform float reach;
+ varying vec3 entry,eye;
+ void main(){
+   entry=vec3(position.xy*(aperture+slope*position.z*reach),position.z*reach);
+   eye=transpose(mat3(modelViewMatrix))*(-modelViewMatrix[3].xyz);
+   gl_Position=projectionMatrix*modelViewMatrix*vec4(entry,1.);
+ }`;
+const fragmentShader=`
+ ${bounds}
+ uniform highp sampler3D field;
+ uniform float age,reach,warm,second;
+ varying vec3 entry,eye;
+ float N(vec3 p){return textureLod(field,p,0.).r;}
+ void main(){
+    // Stop at the far wall or the mouth. Solving for the far root
+    // keeps grazing rays from stepping over the narrow hot filaments.
+    vec3 d=normalize(entry-eye);
+    float k=slope*d.z, r=aperture+slope*entry.z;
+    float a=dot(d.xy,d.xy)-k*k, b=dot(d.xy,entry.xy)-r*k;
+    float span=entry.z/max(.00001,-d.z);
+    if(a>.00001){
+      float c=min(0.,dot(entry.xy,entry.xy)-r*r);
+      span=min(span,(sqrt(max(0.,b*b-a*c))-b)/a);
+    }
+    // A nonuniform quadrature puts more samples near the fracture.
+    vec3 farPoint=entry+d*span, light=vec3(0.);
+    float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+    for(int j=0;j<22;j++){
+      float u=(float(j)+.29+.42*jitter)/22.;
+      vec3 p=farPoint-d*(span*u*(.38+.62*u));
+      float z=max(p.z,0.), dz=span*(.38+1.24*u)/22.;
+      // Transit of the visible ejecta front, then rapid blowdown.
+      float emission=age-z/mix(13.,18.,second);
+      vec4 dt=emission-vec4(0.,.19,.52,1.48);
+      vec4 pulses=smoothstep(vec4(0.),vec4(.017),dt)
+             *exp(-max(dt,vec4(0.))*vec4(mix(6.9,3.7,second),9.,6.6,9.6));
+      float power=mix(dot(pulses,vec4(1.,.37,.87,.48)),
+         1.27*pulses.x*(1.-smoothstep(.135,.268,emission)),second);
+      float pilot=smoothstep(0.,.07,emission)*exp(-max(0.,emission)*1.21)*(1.-second);
+      if(power+pilot<.0004&&warm<.001)continue;
+      float w=.038+.091*z;
+      vec2 uv=p.xy/w;
+      float radius=length(uv);
+      if(radius>1.65)continue;
+      // Radial expansion stretches the eddies into long strands. A second
+      // scale of advected noise roughens the shear layer at their edges.
+      float flow=z*4.2-age*12.8;
+      vec3 st=vec3(uv*3.65,flow)+vec3(7.3,1.2,11.)*second;
+      float n=N(st/48.);
+      float h=N((st*vec3(2.7,2.7,2.06)+n*1.4)/48.);
+      float f=N((st*vec3(6.8,6.8,4.2)+h*1.6)/48.);
+      float mixNoise=(n-.5)+.58*(h-.5)+.34*(f-.5);
+      float shell=radius-.47*mixNoise;
+      float filaments=smoothstep(.03,.48,mixNoise);
+      float envelope=(1.-smoothstep(.56,1.,z/reach))*(1.-smoothstep(1.22,1.63,radius));
+      float fuel=power*envelope*exp(-2.58*z);
+      float core=(1.-smoothstep(.16,.71,shell))*(.46+1.65*filaments);
+      float mantle=exp(-16.*(shell-.79)*(shell-.79))*filaments;
+      float hot=exp(-4.2*z)*core;
+      vec3 radiant=vec3(1.,.235,.025)*(core+2.68*mantle);
+      radiant+=vec3(.86,1.46,1.95)*hot;
+      radiant+=vec3(.15,.39,.91)*exp(-30.*(shell-1.19)*(shell-1.19))*filaments;
+      light+=dz*33.*fuel*radiant;
+      // Thin, cold gas persists after the initial flash. Heat in the
+      // scored disc builds before the petals move and cools at the rim.
+      light+=dz*pilot*envelope*exp(-4.*z)*vec3(.34,.76,1.48)*(core+2.*mantle);
+      light+=dz*warm*exp(-z*117.)*vec3(66.,7.7,.74)
+             *(.32+filaments)*(1.-smoothstep(.8,1.44,radius));
+    }
+    gl_FragColor=vec4(light,0.);
+ }`;
+
 export function plasma(group){
- const n=48,rand=seeded(38281);
- const noise=new Data3DTexture(Uint8Array.from({length:n*n*n},()=>256*rand()),n,n,n);
- noise.wrapR=noise.wrapS=noise.wrapT=RepeatWrapping;
- noise.magFilter=noise.minFilter=LinearFilter;
- noise.format=RedFormat;noise.needsUpdate=true;
- const g=new SphereGeometry(1,30,22);
- const make=(t,p,v,a,life)=>{
-  const mat=new ShaderMaterial({transparent:true,premultipliedAlpha:true,blending:AdditiveBlending,depthTest:true,depthWrite:false,toneMapped:false,
-   uniforms:{field:{value:noise},phase:{value:0},power:{value:a}},
-   vertexShader:`
-    varying vec3 nearPoint,eye;
-    void main(){
-     eye=inverse(mat3(modelViewMatrix))*(-modelViewMatrix[3].xyz);
-     nearPoint=position;
-     gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
-    }`,
-   fragmentShader:`
-    uniform highp sampler3D field;
-    uniform float phase,power;
-    varying vec3 nearPoint,eye;
-    float N(vec3 x){return texture(field,x).r;}
-    void main(){
-     vec3 d=normalize(nearPoint-eye);
-     float span=-dot(d,nearPoint)*2.;
-     float stepLen=span/14.;
-     vec3 ray=nearPoint+d*.5*stepLen;
-     float flux=0.;
-     for(int j=0;j<14;j++){
-       float x=ray.x;
-       vec3 p=ray*vec3(.119,.061,.061)-vec3(.32,.042,.07)*phase;
-       float f=N(p)+.53*N(p*2.3)+.24*N(p*5.2);
-       float width=.19+.24*(x+.9);
-       float jet=dot(ray.yz,ray.yz)/(width*width);
-       float col=smoothstep(.0,.39,1.-dot(ray,ray))*max(.0,f-.38-.32*jet);
-       flux+=col*col*stepLen*(1.-.58*x);
-       ray+=d*stepLen;
-     }
-     float k=power*flux*exp(-4.6*phase)*smoothstep(0.,.021,phase);
-     gl_FragColor=vec4(vec3(1.,.265,.044)*k+vec3(.25,.71,1.2)*k*smoothstep(.66,6.,k),0.);
-    }`});
-  const node=new Mesh(g,mat);
-  node.layers.set(1);node.frustumCulled=false;
-  node.quaternion.setFromUnitVectors(V(1,0,0),v);
-  group.add(node);
-  return now=>{
-   const u=(now-t)/life;
-   node.visible=u>=0&&u<1;
-   if(!node.visible)return;
-   const r=(.09+.55*(1-Math.exp(-u*5.3))+.17*u)*Math.sqrt(a);
-   const w=r*(.31+.24*u);
-   node.scale.set(r,w,w);
-   node.position.copy(p).addScaledVector(v,r*(.68+.64*u*u));
-   mat.uniforms.phase.value=u;
-   mat.uniforms.power.value=a*45*(1-u);
-  };
- };
- const p=V(.763,.122,-.444),q=V(.246,-.26,.371);
- const jobs=[make(0,p,V(-1,.23,.33).normalize(),1,.48),
-   make(.037,p,V(-.77,-.58,.26).normalize(),.68,.46),
-   make(.179,p,V(-.76,.71,.45).normalize(),.55,.29),
-   make(.51,p,V(-.96,.14,.16).normalize(),.73,.51),
-   make(5.02,q,V(-.97,.12,.05).normalize(),.68,.39),
-   make(5.078,q,V(.53,.88,.06).normalize(),.39,.27)];
- return s=>{for(const update of jobs)update(s.time-s.ignition)};
+ const size=48,rand=seeded(38281);
+ const field=new Data3DTexture(Uint8Array.from({length:size**3},()=>256*rand()),size,size,size);
+ field.wrapR=field.wrapS=field.wrapT=RepeatWrapping;
+ field.magFilter=field.minFilter=LinearFilter;
+ field.format=RedFormat;field.needsUpdate=true;
+ const bound=new CylinderGeometry(1,1,1,40).rotateX(Math.PI/2).translate(0,0,.5);
+ const jets=failurePorts.map(({origin,axis},i)=>{
+   const uniforms={field:{value:field},age:{value:0},second:{value:i},reach:{value:0},warm:{value:0}};
+   const mat=new ShaderMaterial({transparent:true,premultipliedAlpha:true,blending:AdditiveBlending,
+     depthTest:true,depthWrite:false,toneMapped:false,uniforms,vertexShader,fragmentShader});
+   const mesh=new Mesh(bound,mat);
+   mesh.position.copy(origin);
+   mesh.quaternion.setFromUnitVectors(V(0,0,1),axis);
+   mesh.layers.set(1);mesh.frustumCulled=false;
+   group.add(mesh);
+   return age=>{
+     const pre=i?.12:.29;
+     mesh.visible=age>=-pre&&age<(i?.33:2.3);
+     if(!mesh.visible)return;
+     uniforms.age.value=age;
+     uniforms.warm.value=ramp(-pre,0,age)*ramp(.33,.02,age);
+     const open=ramp(0,.045,age);
+     const length=i?.853:1.127-.55*ramp(1.62,2.3,age);
+     uniforms.reach.value=.035+(length-.035)*open;
+   };
+ });
+ return (first,second)=>{jets[0](first);jets[1](second)};
 }

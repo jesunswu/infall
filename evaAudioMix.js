@@ -103,11 +103,14 @@ export function evaSound(config,phrases,vitals,suit){
       case 'power':
         bend(.062,.66);latch(.837,236,.063);latch(1.215,287,.14);latch(1.352,124,.119,-.3,.25);break;
       case 'detonation':
+        latch(-1.08,392,.073,.54);latch(-.934,483,.061,.54);
+        slide(-.73,.77,143,.066,.48);
         add('blast',0,.98,.362,51,.36,true);latch(.022,112,.19,.4,.42);
         slide(.038,.53,276,.092,.29);bend(.118,.641,.038,-.39);break;
       case 'rupture':
+        slide(-.84,.81,231,.057,.15);latch(-.29,412,.093,.14);
         add('blast',0,.54,.29,69,-.14,true);latch(.036,214,.212,.18,.15);
-        touch(.158,73,.173,-.13,.28);bend(.16,.55,.066,-.22);break;
+        touch(.055,73,.173,-.13,.28);bend(.056,.55,.066,-.22);break;
       case 'rumble':add('thrust',0,14,.114,38.4,-.09,true);break;
       case 'bolts':
         for(const [i,at] of [0,.216,.547,1.07,1.327].entries())

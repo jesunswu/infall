@@ -8,6 +8,7 @@ import {belay} from './evaTether.js';
 import {airlock} from './evaLock.js';
 import {surfaces} from './evaSurface.js';
 import {makeBlast} from './evaBlast.js';
+import {manifold} from './evaManifold.js';
 
 function opening(){
  const scene=new Scene(),cam=new OrthographicCamera(-1,1,1,-1,.01,3);cam.position.z=1;
@@ -33,7 +34,7 @@ function opening(){
    lines.forEach((m,i)=>{
      const r=words[i],y=H*.239+[-121,-36,91,147,193][i]*f;
      m.scale.set(2048*f/w,160*f/h,1);m.position.set((W-2*(tile?.x??0))/w-1,1-2*(y-(tile?.y??0))/h,0);
-     m.material.opacity=ramp(r[4],r[5],shot.t)*ramp(7.42,6.54,shot.t)*.94;
+     m.material.opacity=ramp(r[4],r[5],shot.t)*ramp(6.85,6.22,shot.t)*.94;
    });
    renderer.setRenderTarget(null);renderer.render(scene,cam);
  };
@@ -43,7 +44,7 @@ export function createEVA(field){
  const depth=new WebGLRenderTarget(2048,2048);depth.depthTexture=new DepthTexture(2048,2048,UnsignedIntType);
  const shadow=new OrthographicCamera(-3.2,3.2,3.2,-3.2,.1,75),mask=new MeshDepthMaterial({side:DoubleSide});
  const surf=surfaces(field,depth.depthTexture),{common:u}=surf;
- const changes=[vessel(ship,scene,surf),catwalk(ship,scene,surf),service(ship,surf),belay(scene,ship,surf),airlock(ship,surf)];
+ const changes=[vessel(ship,scene,surf),catwalk(ship,scene,surf),service(ship,surf),belay(scene,ship,surf),airlock(ship,surf),manifold(ship,surf)];
  const ignite=makeBlast(scene);
  const pane=surf.glass();
  scene.traverse(obj=>{
@@ -87,10 +88,11 @@ export function createEVA(field){
    light('fill',fill,.11+.144*s.ambient);
    light('lamp',V(.04,.12,0).applyQuaternion(shot.qHead),s.lamp?.94:0);
    u.lamp.value.w+=s.flash*3.54;
-   light('room',s.world(V(7.61,.68,3.12)),1.37*s.room*wake+.37*s.room*s.reply);
+   light('room',s.world(V(7.58,.81,3.02)),1.25*s.room*wake+.37*s.room*s.reply);
    light('leak',s.world(V(8.03,-.56,2.06)),(s.spill*2.36+.009*s.room)*wake);
    light('work',s.world(V(-4.9,.255,.564)),.212+.023*s.power);
-   light('blast',s.world(s.blastOrigin??V(.76,.16,-.58)),clamp(s.blastFlash??0));
+   light('blast',s.world(s.blastOrigin.clone().addScaledVector(s.blastAxis,.015)),clamp(s.blastFlash));
+   u.jetDirection.value.copy(s.blastAxis).applyQuaternion(s.hull);
    light('shadowCone',s.lighting.shadow,clamp(2.44/Math.max(2.6,shot.r),.075,.83));
    u.direction.value.copy(axis);u.lighting.value.set(s.ambient,s.startup*(.013+.987*wake),s.power,t);
    for(const change of changes)change(s,shot,cam,w,h);
@@ -140,7 +142,7 @@ export function createEVA(field){
      u.blastDepth.value=flashDepth.depthTexture;
      flashCam.position.copy(u.blast.value);
      flashCam.up.set(0,1,0).applyQuaternion(s.hull);
-     flashCam.lookAt(s.blastOrigin?.z>0?s.plate:s.world(V(.65,.08,-.906)));
+     flashCam.lookAt(s.world(s.blastOrigin.clone().add(s.blastAxis)));
      flashCam.updateMatrixWorld();
      u.blastVP.value.multiplyMatrices(flashCam.projectionMatrix,flashCam.matrixWorldInverse);
      scene.overrideMaterial=mask;

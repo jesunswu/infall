@@ -50,7 +50,7 @@ function guide(s,o,reduced){
     const shock=s.blast?(s.grab?1:1.46)*m:0;
     const deck=s.world(V(1.16,.07,-.18));
     const brace=to(deck,roll+.22*spin-19*shock*windowAt(-.04,.48,.54,2.24,d));
-    head.slerp(brace,ramp(-.39,.94,d));
+    head.slerp(brace,s.blast?ramp(-.07,.97,d):ramp(-.39,.94,d));
     head.slerp(shipQ,ramp(.36,3.78,d));
     if(s.flight){
       head.slerp(s.flight,ramp(31,63,d));

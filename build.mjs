@@ -4,6 +4,7 @@ import makeQR from 'qrcode-generator';
 import {fileURLToPath} from 'node:url';
 process.chdir(fileURLToPath(new URL('.',import.meta.url)));
 const result=await build({
+  absWorkingDir:process.cwd(),
   entryPoints:['main.js'],bundle:true,write:false,loader:{'.glsl':'text'},
   charset:'utf8',legalComments:'inline',format:'iife',target:'es2020',minify:true,
 });

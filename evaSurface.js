@@ -77,6 +77,10 @@ void main(){
  vec4 film=texture2D(pigment,st);
  if(film.a<.15)discard;
  base=mix(base,film.rgb,smoothstep(.14,.91,film.a));
+ #ifdef REPEATER
+ emission=film.rgb*(1.84*smoothstep(6.6,7.36,lighting.w));
+ base=vec3(.007,.012,.014);
+ #endif
  #endif
  vec3 V=normalize(-W);
  float foil=float(abs(mat-2.)<.4),steel=float(abs(mat-8.)<.4);
@@ -211,7 +215,7 @@ void main(){
  gl_FragColor=vec4(clamp(hdr*lighting.y,vec3(0.),vec3(58.)),1.);
 }`;
 export function surfaces(field,depth){
- const common={shipAxes:{value:new Matrix3()},shipOrigin:{value:new Vector3()},celestialMirror:{value:null},busLeds:{value:new Vector2()},liveShadow:{value:false},
+ const common={shipAxes:{value:new Matrix3()},shipOrigin:{value:new Vector3()},jetDirection:{value:new Vector3()},celestialMirror:{value:null},busLeds:{value:new Vector2()},liveShadow:{value:false},
    hullVP:{value:new Matrix4()},hullDepth:{value:depth},blastVP:{value:new Matrix4()},blastDepth:{value:depth},
    distant:{value:0},plating:{value:field},depth:{value:depth},shadowVP:{value:new Matrix4()},direction:{value:new Vector3()}};
  for(const k of ['sun','cool','fill','leak','lamp','lighting','room','work','blast','shadowCone'])common[k]={value:new Vector4()};

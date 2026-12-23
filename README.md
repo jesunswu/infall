@@ -31,7 +31,9 @@ A first-person fall into a black hole, rendered in real time with Three.js, WebG
 
 The orbit solver integrates the fall in proper time. The camera traces light in the moving observer's frame, including the continuing view outside the outer horizon. The ship and suit use local three-dimensional geometry, moving joints, depth-tested materials and filtered sky illumination. Accretion flow, visor response, cabin reflections and human movements are approximations. The sound is a subjective score.
 
-The airlock has a contoured pressure junction, a separate vent button and a sliding snap gate. Two closed transfer grips ride in wall-mounted bearings. The rods translate at fixed length after the doors clear and withdraw after the gloves release. The wrist display tracks mission time and thrust reserve.
+Look around the airlock to see the inboard hatch, gas regulators, suit couplings and return filters. The electronic differential pressure display tracks the mechanical gauge as the outboard door vents and releases its locks. The tether gate and vent switch have separate controls. Two transfer grips ride in wall-mounted bearings. The wrist display tracks mission time and thrust reserve.
+
+Select **Ignition** in **Director replay** to follow the failure. A starter gas line ruptures at **SUPPLY**. Hot gas pressurizes the damaged return branch until the **RELIEF** membrane splits open near A-17. The jet loads the suit after the seal opens. A successful rail catch absorbs part of the impulse. The pressure model uses a lumped filling and discharge curve with impulse calibrated to the existing flights. Combustion and gas flow are approximations.
 
 ### Build and check
 

@@ -1,6 +1,6 @@
 // Mission input compiler. All times are proper seconds from the first frame.
 // An ordinary replay never gets director inputs, even if its input list is empty.
-import {releaseLag,cueTime} from './evaClock.js';
+import {releaseLag,reliefDelay,cueTime} from './evaClock.js';
 import {buildEvaOrbit,evaSep} from './evaOrbit.js';
 import {snapshotTrack} from './recording.js';
 
@@ -188,7 +188,7 @@ function compile(raw,director){
   if(i===procedure.length){
     for(const [offset,action] of [[-14,'rumble'],[-12,'bolts'],[-10,'pipe'],[-9,'wing'],[-7,'slip'],[0,'shear']])
       event(cueTime(offset,S,blast),action);
-    if(blast){event(ignition,'detonation');event(S-.18,'rupture');}
+    if(blast){event(ignition,'detonation');event(ignition+reliefDelay,'rupture');}
     // Each delayed lamp or radio signal is emitted at a ship event and is
     // visible only if the ship-to-observer leg actually reaches the wearer.
     incoming(S+27.1,'voice','airlock');incoming(S+30,'voice','again');

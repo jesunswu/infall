@@ -232,7 +232,8 @@ export function tetherPose(s,body){
    work.lerp(mechs,spring);
    const hot=windowAt(-9.93,-9.23,-7.59,-7.123,s.d);
    work.addScaledVector(V(0,0,1).applyQuaternion(s.hull),.228*hot);
-   work.addScaledVector(V(0,1,0).applyQuaternion(s.hull),.104*ramp(-8.45,-7.61,s.d));
+   const settle=s.blast?1-ramp(-5.24,-3.42,s.d):1;
+   work.addScaledVector(V(0,1,0).applyQuaternion(s.hull),.104*ramp(-8.45,-7.61,s.d)*settle);
    position.copy(work);
    lift=.379*lower*(1-spring);
  }
@@ -245,14 +246,15 @@ export function tetherPose(s,body){
  let L=clearancePath(s,body,path,Infinity).length;
  // A burst disk opens at S−180 ms. The interlock cuts the line before
  // the broken keeper is ejected laterally, clear of the visor.
- if(s.d>-.18){
-   const reel=ramp(-.18,-.064,s.d),n=path.length-1;
+ const tearAge=s.blast?s.reliefAge:s.d+.18;
+ if(tearAge>0){
+   const reel=ramp(0,.116,tearAge),n=path.length-1;
    for(let i=n;i>0;i--){
      const f=i*(1-reel),k=Math.floor(f);
      path[i].copy(path[k].clone().lerp(path[Math.min(k+1,n)],f-k));
    }
    L*=1-reel;
-   const dt=Math.max(0,s.d+.139),flight=dt*dt/(dt+.021);
+   const dt=Math.max(0,tearAge-.041),flight=dt*dt/(dt+.021);
    position.add(V(-15.1,3.35,.63).multiplyScalar(flight).applyQuaternion(s.hull));
    q.multiply(aim(-flight*500,flight*880,flight*600));
  }

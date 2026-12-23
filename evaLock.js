@@ -1,4 +1,6 @@
 import {Shape,Path,ExtrudeGeometry,Mesh,CircleGeometry,MeshBasicMaterial,DoubleSide} from 'three';
+import {fitCabin} from './evaLockDetail.js';
+import {doorFittings,outboard} from './evaInterlock.js';
 import {Kit,group,lit} from './evaKit.js';
 import {V,Q,aim,rad,clamp,ramp,windowAt} from './evaMotion.js';
 import {rx,ry,rz,PI,eye,mark,barcode,stencil,rule,arrow,darkInk,softInk,paper,saffron,handHold,indicator,recess,flange} from './evaFoundry.js';
@@ -80,7 +82,7 @@ function pressureGauge(left,surf,b){
  const needle=cursor.mesh(left,surf.mat,[x,y-.009,.1342]);
  return vent=>needle.position.x=x+.382*(.446-.74*ramp(.455,1.263,vent));
 }
-function door(leaf,side,surf,status,seal,locks){
+function door(leaf,side,surf,status,seal,locks,controls){
  const b=new Kit(),x=side;
  half(b,x,.012,1.32,cy,2.824,.065,-.084,.147,.009,'blackMetal',true);
  half(b,x,.033,1.294,cy,2.718,.096,-.095,.012,.005,'pale',true);
@@ -135,8 +137,6 @@ function door(leaf,side,surf,status,seal,locks){
    }
    b.panel([x*.122,y,.128],[.101,.052,.139],'ti',.017,.01);
    b.line([x*.103,y,.164],[x*.155,y,.164],.011,'satin',14);
-   b.panel([x*.817,cy+s*.96,.11],[.714,.288,.014],'pearl',.047,.004);
-   recess(b,[x*.807,cy+s*.964,.119],.611,.193,.008,.032,'vent','ti');
    for(let j=0;j<4;j++){
       const a=cy+s*(.183+.076*j);
       b.panel([x*.089,a,.108],[.02,.058,.004],j===0?'ochre':'dark',.009,.001,eye,3);
@@ -167,7 +167,7 @@ function door(leaf,side,surf,status,seal,locks){
    b.panel([x*1.174,y,.115],[.009,.153,.004],'ti',.004,.001,eye,3);
    for(const t of [-1,1])b.bolt(x*1.174,y+.091*t,.1147,.005);
  }
- mark(leaf,surf,[x*.993,.345,.1064],.242,.035,(c,w,h)=>{
+ mark(leaf,surf,[x*1.085,.345,.1064],.21,.035,(c,w,h)=>{
    stencil(c,side>0?'2   /   PRESSURE SEAL':'1   /   PRESSURE SEAL',w*.5,h*.5,.48*h,softInk,'center',600,w*.99,2);
  },'white');
  for(const sign of [-1,1])for(let i=0;i<3;i++){
@@ -190,22 +190,10 @@ function door(leaf,side,surf,status,seal,locks){
  }
  b.panel([x*.445,-.325,.106],[.486,.161,.013],'pearl',.031,.005);
  b.panel([x*.445,-.325,.114],[.448,.133,.007],'pale',.021,.002);
- const id=side>0?'OUTBOARD':'INTERLOCK';
+ controls.push(doorFittings(b,leaf,surf,x,cy));
  if(side===1){
-   b.panel([.443,.157,.107],[.553,.407,.011],'mist',.032,.003);
-   b.panel([.443,.157,.113],[.54,.394,.007],'pearl',.027,.002);
-   for(const j of [-1,1])for(const k of [-1,1])b.bolt(.443+.251*j,.157+.173*k,.1167,.0054);
-   mark(leaf,surf,[.443,.157,.117],.491,.341,(c,w,h)=>{
-     stencil(c,'AIRLOCK    /    OUTBOARD',w*.02,h*.086,h*.065,darkInk,'left',600,.954*w,8);
-     rule(c,.022*w,h*.181,.954*w,3,darkInk);
-     stencil(c,'EVA',w*.001,h*.44,h*.308,darkInk,'left',700,.46*w);
-     stencil(c,'02',w*.959,h*.44,h*.322,'#435665','right',400,.43*w);
-     rule(c,.022*w,h*.673,.954*w,3,darkInk);
-     rule(c,.022*w,h*.763,.017*w,h*.138,saffron);
-     stencil(c,'PUSH TO VENT',w*.077,h*.795,h*.064,darkInk,'left',600,.523*w,2);
-     stencil(c,'DECK   /   2.04',w*.077,h*.886,h*.047,softInk,'left',500,.523*w,3);
-     barcode(c,.707*w,h*.776,.269*w,h*.125);
-   },'pearl');
+   const update=outboard(leaf,surf,b);
+   controls.push(s=>update(s.vent));
    mark(leaf,surf,[.445,-.326,.118],.396,.112,(c,w,h)=>{
      arrow(c,w*.819,h*.497,.25*w,.409*h);
      stencil(c,'OPEN',w*.056,h*.51,h*.432,darkInk,'left',600,.565*w,8);
@@ -225,43 +213,11 @@ function door(leaf,side,surf,status,seal,locks){
  return bulb;
 }
 
-// Removable return-air filters on each side of the inner pressure liner.
-// Build in the tangent plane of the cassette, then place in the liner
-// batch. The front lamp diffuser has its own landing above the filters.
-function returnAir(b,center,facing,side){
- const start=b.xyz.length;
- b.panel([0,0,.002],[.741,.32,.009],'mist',.045,.003);
- b.panel([0,0,.008],[.73,.309,.01],'pearl',.041,.003);
- b.bezel([0,0,.013],[.715,.294,.008],'satin',.038,.002,.005);
- for(const k of [-1,1]){
-   for(const s of [-1,1])b.bolt(k*.328,s*.118,.0134,.007);
-   const x=-side*.157;
-   recess(b,[x,k*.058,.018],.289,.095,.011,.022,'vent','ti');
-   for(const s of [-1,1])b.panel([x+s*.081,k*.058,.022],[.009,.085,.004],'satin',.004,.001);
- }
- const x=side*.158;
- b.panel([x,0,.016],[.291,.211,.008],'graphiteBlue',.033,.002);
- b.panel([x,0,.02],[.28,.2,.009],'mist',.029,.003);
- b.panel([x,0,.024],[.264,.185,.009],'pearl',.024,.003);
- b.panel([x,0,.029],[.178,.061,.009],'ti',.024,.003);
- b.panel([x,0,.032],[.168,.05,.008],'blackMetal',.022,.002);
- b.panel([x,0,.036],[.125,.018,.009],'satin',.008,.003);
- b.box([x+side*.044,0,.0407],[.01,.012,.001],'ochre');
- for(const s of [-1,1]){
-   b.disc(x+s*.107,0,.029,.012,.004,'steel',24);
-   b.bolt(x+s*.107,0,.031,.009);
- }
- const v=V();
- for(let i=start;i<b.xyz.length;i+=3){
-   v.fromArray(b.xyz,i).applyQuaternion(facing).add(center).toArray(b.xyz,i);
-   v.fromArray(b.N,i).applyQuaternion(facing).toArray(b.N,i);
- }
-}
 export function airlock(ship,surf){
  const {make,mat}=surf,pod=group(ship,[8,0,1.84]);
  const left=group(pod),right=group(pod),status=make(),breach=make(),roomLight=make();
- const locks=[],seam=new Kit(),seamR=new Kit(),reply=door(left,-1,surf,status,seam,locks);
- door(right,1,surf,status,seamR,locks);seam.mesh(left,breach);seamR.mesh(right,breach);
+ const controls=[],locks=[],seam=new Kit(),seamR=new Kit(),reply=door(left,-1,surf,status,seam,locks,controls);
+ door(right,1,surf,status,seamR,locks,controls);seam.mesh(left,breach);seamR.mesh(right,breach);
  // The outboard shell and cabin liner are separate. Open jamb pockets
  // span the entire translation of the two door leaves.
  const liner=new Kit(),strips=new Kit();
@@ -280,51 +236,14 @@ export function airlock(ship,surf){
  liner.bezel([0,cy,.4],[2.73,2.834,.036],'ti',1.022,.008,.062,eye,12);
  liner.bezel([0,cy,.411],[2.729,2.834,.025],'blackMetal',1.022,.007,.044,eye,12);
  strips.bezel([0,cy,.424],[2.714,2.818,.006],lit(.68,1.14,1.46),1.017,.001,.013,eye,12);
- // Continuous pressure cylinder overlaid with removable 36 degree liner
- // segments. Segment joints have a small expansion gap.
- const R=1.55;
- liner.turn([0,cy,0],[[R+.018,.38],[R+.018,3.92],[R-.108,3.92],[R-.108,.38],[R+.018,.38]],'dark',eye,80);
- for(let j=0;j<10;j++){
-   const a=j*PI/5,ang=rz(a/rad);
-   const pt=(x,y,z)=>V(x,y,z).applyQuaternion(ang).add(V(0,cy,0));
-   for(let k=0;k<3;k++){
-     const z=.984+k*1.089;
-     liner.turn([0,cy,0],[[1.572,z-.53],[1.588,z-.501],[1.588,z+.492],[1.577,z+.539],[1.429,z+.539],[1.405,z+.516],[1.405,z-.513],[1.429,z-.53],[1.572,z-.53]],k%2?'white':'pearl',eye,12,a-PI/10+.003,PI/5-.006);
-     const g=ang.clone().multiply(rx(-90));
-     // A flat face must fit inside the chord at *both* edges. Keep the
-     // panel and the rib ends clear of the curved wall behind them.
-     const pad=(x,y)=>pt(x,y+.023,z);
-     liner.panel(pad(0,-1.406),[.693,.945,.057],'mist',.088,.007,g,6);
-     liner.panel(pad(0,-1.391),[.677,.926,.043],j===0?'graphiteBlue':'pearl',.081,.012,g,6);
-     if(j%2){
-       liner.panel(pad(.245,-1.367),[.103,.811,.016],'satin',.051,.005,g,7);
-       liner.panel(pad(.245,-1.357),[.092,.798,.013],'blackMetal',.046,.005,g,7);
-       strips.panel(pad(.245,-1.348),[.053,.723,.009],lit(1.13,1.63,1.95),.026,.004,g,7);
-     }
-     if((j===3||j===7)&&k===1){
-       const side=j===3?1:-1;
-       returnAir(liner,pad(-.043,-1.3695),g.clone().multiply(rz(-90*side)),side);
-     }
-   }
-   for(let z of [.462,1.542,2.632,3.728]){
-     liner.panel(pt(0,-1.379,z),[.827,.068,.106],'mist',.029,.007,ang.clone().multiply(rx(-90)),5);
-   }
- }
- for(const z of [.462,1.537,2.621,3.746]){
-    liner.ring([0,cy,z],1.58,.035,'ti',eye,72,6);
-    // Keep the backing hoop behind the tangent rib across its full arc.
-    liner.ring([0,cy,z],1.44,.019,'satin',eye,96,6);
- }
- liner.disc(0,cy,3.911,1.551,.209,'pearl',72);
- for(const [r,z,c] of [[1.136,3.798,'ti'],[1.059,3.757,'blackMetal'],[.93,3.733,'white'],[.405,3.702,'satin'],[.373,3.67,'dark'],[.343,3.654,'shade']]){
-    liner.disc(0,cy,z,r,.045,c,64);
-    liner.ring([0,cy,z-.02],r,.014,'inox',eye,64,6);
- }
+ const fitted=fitCabin(pod,surf,liner,roomLight,cy);
  liner.mesh(pod,mat);strips.mesh(pod,roomLight);
  return s=>{
    pod.visible=s.distance<460;if(!pod.visible)return;
+   fitted.visible=s.distance<18;
    left.position.x=-s.door*1.325;right.position.x=-left.position.x;
    reply.gauge(s.vent);
+   for(const update of controls)update(s);
    for(const {hand,x} of locks)hand.rotation.z=x*(.88-1.76*ramp(1.26,1.38,s.vent));
    const wake=ramp(1.86,5.9,s.time),alert=windowAt(.91,1.24,3.73,5.12,s.vent);
    roomLight.uniforms.power.value=wake*(1-.71*s.door);

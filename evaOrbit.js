@@ -1,5 +1,6 @@
 import {a,xH,xCut,seed,flight,prepareFlight,asEvent,boost} from './evaDynamics.js';
 import {opticalLink} from './evaRadio.js';
+import {releaseVelocity,outboardKicks} from './evaFeed.js';
 import {connect} from './evaRadioSolve.js';
 import {solveOrbit,storyCheck} from './labOrbit.js';
 import {powered,preparePowered} from './labPowered.js';
@@ -18,7 +19,7 @@ const kicks=[null,[2.026643328638862,.36124162143335653,-1.294689657573503],
   [2.107510755908978,.5196738195956848,-1.9270800541116087]];
 const fragmentKick=index=>kicks[index]??[.5+1.5*Math.sin(index*2.4),1.3*Math.cos(index*2.4),1.1*Math.sin(index*1.9)];
 export function relativeV(grab,blast=false){
-  if(blast)return grab?[-4.6,-.7,.95]:[-6.8,-1.1,1.35];
+  if(blast)return releaseVelocity(grab,suitMass);
   return grab?[-1.25,-.20,.12]:[-2.35,-.42,.25];
 }
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -120,7 +121,8 @@ export function buildEvaOrbit({grab=false,burns=[],orbit,sep=evaSep,blast=false}
     const store=index===0?own:group.free;
     let item=store.get(index);
     if(!item){
-      const kick=index===0?v0.map((v,i)=>v+[.17,.06,-.04][i]):fragmentKick(index);
+      const kick=index===0?v0.map((v,i)=>v+[.17,.06,-.04][i]):
+        (blast?outboardKicks[index]:null)??fragmentKick(index);
       item={it:group.fragment(kick)};
       store.set(index,item);
     }

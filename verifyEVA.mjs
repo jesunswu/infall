@@ -8,6 +8,7 @@ import {Box3,Vector3,Quaternion} from 'three';
 import {evaFrame,skin,mode,V} from './rigData.mjs';
 import {evaRun,evaAction,evaDeadline} from './evaGame.js';
 import {damageTime,cueTime} from './evaClock.js';
+import {failurePorts,stroke,discharge,travel,rotation,outboardKicks} from './evaFeed.js';
 import {buildEvaOrbit,evaSep,relativeV,shipEngine,shipMass} from './evaOrbit.js';
 import {flight,seed,asEvent,c0} from './evaDynamics.js';
 import {metricAt,inner} from './kerrOrbit.js';
@@ -46,6 +47,27 @@ function timing(){
      assert(r.sample(sep).phase==='drift');near(r.path.sep,sep);
      const speed=Math.hypot(...r.path.v0);assert(speed>(press?4.7:6.9));
      const s0=localState(sep,r),l=localState(sep-1.e-5,r);
+     const relief=r.events.find(e=>e.action==='rupture').time;
+     near(relief,sep-.18);
+     near(localState(relief,r).returnPressure,1);
+     assert(localState(relief-.5,r).returnPressure<1);
+     assert(localState(relief+.1,r).returnPressure<.5);
+     near(localState(sep-stroke,r).mech.impulse,0);
+     near(localState(sep-stroke*8/15,r).mech.impulse/s0.mech.impulse,discharge(7/15));
+     assert(s0.mech.impulse>500 && s0.mech.impulse<1400);
+     for(const [j,epoch] of [ignition,relief].entries()){
+       const shot=evaShot(epoch-.04,{vFovDeg:61},undefined,{replay});
+       const e=shot.eva,mouth=failurePorts[j];
+       const p=e.world(mouth.origin).applyQuaternion(shot.qHead.clone().invert());
+       assert(e.blastOrigin.equals(mouth.origin)&&e.blastAxis.equals(mouth.axis));
+       assert(p.z<0&&Math.max(Math.abs(p.x),Math.abs(p.y))<-.58*p.z);
+     }
+     const v=new Vector3(...r.path.v0).applyQuaternion(rotation(0).invert());
+     assert(v.angleTo(failurePorts[1].axis)<.013);
+     for(const kick of outboardKicks.slice(1)){
+       assert(new Vector3(...kick).applyQuaternion(rotation(0).invert()).z>1.8);
+     }
+     near(travel(1),.6);
      let maxDelta=0,at,preLen=0,post=0,prev=null,peak=0;
      const stride=label==='director'?1:4;
      for(let k=-660;k<=1020;k+=stride){
