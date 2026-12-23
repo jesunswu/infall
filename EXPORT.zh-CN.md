@@ -8,7 +8,17 @@
 
 需要编排镜头时，用 `#studio` 打开播放器并等待 `window.studio.ready`。例如在 10 Rs 宇航员模式的 119.64 秒向左下看，调用 `await studio.frame({modeId:'10rs-astro',time:119.64,direction:{yaw:-0.4,pitch:-0.2}})`。角度使用弧度，相对于该帧的原始朝向，向右、向上为正。逐帧更新两个角度即可导出连续转头。省略 `direction` 可恢复原镜头。
 
-## 选模式，先估算
+## Kerr 和自选航次
+
+旋转黑洞支持 `kerr-10rs-astro`、`kerr-10rs-cinema`、`kerr-34rs-astro`、`kerr-34rs-cinema`。主线导演路线为 `kerr-eva`。使用游戏保存的 JSON 可复现实际轨道或剧情输入，建议先估算导出范围。帧号从 0 开始，结束帧不包含在内。
+
+```powershell
+node export.mjs --mode kerr-eva --estimate
+node export.mjs --mode orbit-lab --orbit orbit.json --estimate
+node export.mjs --mode custom-eva --replay flight.json --estimate
+```
+
+## 经典与史瓦西模式
 
 用 `--mode` 或 `--modeId` 指定下表中的一个入口。默认 `10rs-astro`，3840 × 2160、60 fps、每帧 16 次采样，仅导出正片 PNG。表中为每个入口的正片总量。
 
@@ -57,3 +67,4 @@ node export.mjs --mode 34rs-cinema --out sound --end 0 --audio-start 4800000 --a
 ```powershell
 ffmpeg -n -framerate 60 -start_number 49440 -i "horizon/INFALL-10rs-astro-frame_%06d.png" -i "horizon/INFALL-10rs-astro-pcm_39552000-39648000.wav" -frames:v 120 -c:v libx264 -preset slow -crf 15 -vf "scale=out_color_matrix=bt709,format=yuv420p" -colorspace bt709 -color_primaries bt709 -color_trc bt709 -c:a aac -b:a 320k -movflags +faststart horizon.mp4
 ```
+

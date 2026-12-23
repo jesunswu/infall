@@ -5,7 +5,7 @@ import {createSuit} from './suit.js';
 import {Vector3} from 'three';
 import {joint} from './articulation.js';
 import {properShot} from './proper.js';
-import {modes} from './modes.js';
+import {resolve} from './modes.js';
 
 // Checks the clock, tetrad and angular boundaries over the whole shot.
 assert(Math.abs(criticalCos(2)-23/31)<1e-13);
@@ -217,9 +217,9 @@ const inspect={setRenderTarget(){},clear(){},render(scene){
   }
 }};
 for(const [m,segments] of [
-  [modes[0],[[0,80]]],
-  [modes[2],[[110,129],[369,383],[567,586],[615,642],[813,845.23]]],
-  [modes[4],[[270,292],[1099,1116],[1451,1476],[2420,2439],[3255,3276],[3984,4000],[5236,5256]]]
+  [resolve({modeId:'classic-astro'}),[[0,80]]],
+  [resolve({modeId:'10rs-astro'}),[[110,129],[369,383],[567,586],[615,642],[813,845.23]]],
+  [resolve({modeId:'34rs-astro'}),[[270,292],[1099,1116],[1451,1476],[2420,2439],[3255,3276],[3984,4000],[5236,5256]]]
 ]){
   for(const [start,stop] of segments)for(let k=0;k/12<=stop-start;k++){
     for(const a of [16/9,.46,1]) {

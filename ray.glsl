@@ -276,6 +276,14 @@ void main() {
   b.T=across/s;
   b.escape=ends.x;
   b.nearPsi=ends.y;
+  #ifdef PATH_COST
+  // The original optical table and aberration. Write the propagated
+  // direction and frequency, without the sky texture, matter or suit.
+  vec3 optical=radial*cos(b.escape)+b.T*sin(b.escape);
+  float eb=D*(1.+V*mu);
+  frag=openRay&&eb>0.?vec4(.5+.5*optical,1./(1.+eb)):vec4(0.);
+  return;
+  #endif
   b.phase=atan(radial.y,b.T.y);
   b.latitude=length(vec2(radial.y,b.T.y));
   b.L=D*R*s;
@@ -304,10 +312,10 @@ void main() {
     // The focal plane is far beyond the hands. Integrate a small circle
     // of confusion in premultiplied HDR, retaining partial edge coverage.
     vec2 uv=gl_FragCoord.xy/viewport;
-    vec2 d=clamp(viewport.y*.00028/handDistance,.48,1.85)/viewport;
+    vec2 d=clamp(viewport.y*.000083/handDistance,.18,.69)/viewport;
     vec4 A=textureLod(uSuit,uv+d,0.)+textureLod(uSuit,uv-d,0.);
     vec4 B=textureLod(uSuit,uv+vec2(d.x,-d.y),0.)+textureLod(uSuit,uv+vec2(-d.x,d.y),0.);
-    glove=(A+B)*.1675+textureLod(uSuit,uv,0.)*.33;
+    glove=(A+B)*.0525+textureLod(uSuit,uv,0.)*.79;
     if(glove.a>.999){frag=vec4(glove.rgb*exposure,1.);return;}
   }
   Light light=Light(vec3(0.),1.);

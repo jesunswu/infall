@@ -366,3 +366,76 @@ export function makeSleeve(m, side) {
   }
   return result;
 }
+
+// EVA option for the pressure bearing. All dimensions follow the measured
+// cuff profile above. Keep the other ten modes' draw lists and meshes intact.
+export function makeEvaCuff(m,side) {
+  const group=new Group(),batches=new Map();
+  group.name='Sealed pressure bearing';
+  const add=(id,g)=>{
+    if(!batches.has(id))batches.set(id,[]);
+    batches.get(id).push(g);
+  };
+  function arc(id,a,b,p,n=26){add(id,turned(p,n,a,b))}
+  function lug(id,a,s,r,w,h,d,edge){
+    add(id,casting(w,h,d,edge).translate(0,-s,r).rotateY(a));
+  }
+  // Curved enamel arrow on the glove-side lock band. The mask follows
+  // the fitted surface and remains readable on mirrored armatures.
+  const lock=surface(42,3,(u,j)=>{
+    const v=j*.5;
+    const a=-1.619+.966*u;
+    const s=16.69+6.02*v;
+    return [polar(a,s,62.69),100*(side<0?1-u:u),100*v];
+  },false);
+  const stamp=new Float32Array(lock.attributes.position.count*2);
+  for(let i=0;i<stamp.length;i+=2){stamp[i]=11;stamp[i+1]=.91}
+  lock.setAttribute('grades',new Float32BufferAttribute(stamp,2));
+  lock.scale(.001*side,.001,.001);
+  if(side<0)for(let k=0,i=lock.index.array;k<i.length;k+=3){
+    const t=i[k];i[k]=i[k+1];i[k+1]=t;
+  }
+  group.add(new Mesh(lock,m.red));
+  // Removable, staggered thermal covers on the outer bearing race.
+  for(const [a,b] of [[-2.19,-1.35],[-1.308,-.523],[.506,.703],[1.191,2.057],[2.098,2.82],[-3.426,-2.255]]){
+    arc('dark',a,b,[[34.6,64.6],[35.36,65.62],[47.13,65.55],[47.86,64.8]]);
+    arc('porcelain',a+.022,b-.022,[[35.28,65.2],[35.64,65.95],[36.74,66.69],[37.3,66.83],[44.39,66.83],[45.85,66.22],[46.45,65.6],[46.6,65.]]);
+    for(const cut of [a+.034,b-.034])lug('edge',cut,40.7,66.67,1.26,8.14,.64,.24);
+  }
+  for(const [a,b]of [[-3.2,-1.72],[-.453,1.04],[1.306,3.05]]){
+    arc('porcelain',a,b,[[14.8,61.9],[15.35,62.4],[16.2,62.61],[22.73,62.61],[23.57,62.41],[24.21,61.99]],37);
+  }
+  // Captive screw seats and the two narrow rails on each side of the
+  // guide. Stay within the bearing envelope underneath the press guard.
+  for(const a of [-2.78,-1.902,-1.475,1.502,1.927,2.626]){
+    const disk=(key,r,z,n)=>add(key,new CircleGeometry(r,n,.39*a)
+        .translate(0,-40.65,z).rotateY(a));
+    disk('gray',3.24,66.92,26);
+    disk('edge',2.63,67.06,26);
+    disk('seal',1.43,67.18,6);
+    disk('dark',1.04,67.23,6);
+  }
+  for(const [a,b] of [[-1.654,-.627],[.461,1.02]]){
+    arc('edge',a,b,[[24.51,61.3],[24.81,61.89],[25.11,61.9],[25.23,60.39]],38);
+    arc('gray',a,b,[[30.29,59.24],[30.47,60.66],[30.69,60.67],[30.78,59.48]],42);
+  }
+  for(let i=0;i<17;i++){
+    const angle=-1.264+.0411*i;
+    if(i===6||i===15)continue;
+    lug(i===0||i===16?'copper':'gray',angle,40.53,66.94,i%5===0?1.42:.74,i%4===0?5.87:3.18,.41,.19);
+  }
+  for(let j=0;j<27;j++){
+    const a=j*tau/27+.03;
+    arc('metal',a,a+.17,[[27.45,60.71],[27.92,61.03],[28.81,61.13],[29.14,60.71]],5);
+  }
+  arc('copper',-1.586,-.721,[[10.07,57.74],[10.71,58.79],[11.4,59.06],[11.8,58.42]]);
+  for(const [id,pieces]of batches){
+    const g=mergeGeometries(pieces).scale(.001*side,.001,.001);
+    if(side<0)for(let k=0,i=g.index.array;k<i.length;k+=3){
+      const t=i[k];i[k]=i[k+1];i[k+1]=t;
+    }
+    group.add(new Mesh(g,m[id]));
+  }
+  return group;
+}
+

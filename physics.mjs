@@ -12,13 +12,38 @@ const test=(label,value,limit)=>{
   r[label]=Math.max(Math.abs(value),r[label]||0);
 };
 const finer=integrate(4096);
-assert.equal(modes.length,6);
+assert.equal(modes.length,11);
+assert.equal(modes.filter(m=>!m.story).length,10);
+assert.equal(new Set(modes.map(m=>m.modeId)).size,11);
 assert.equal(resolve().modeId,'10rs-astro');
 assert.equal(resolve({view:'astronaut'}).modeId,'classic-astro');
 assert.equal(resolve({modeId:'34rs-cinema',view:'unrecognized'}).view,'original');
 assert.throws(()=>resolve({modeId:'bad'}));
 for(const m of modes){
  const counts=[24,30,60,48000].map(f=>Math.ceil(m.duration*f));
+ if(m.story){
+   assert.equal(m.modeId,'kerr-eva');
+   // The director now ignites at the end of the last rail transfer.
+   // Custom flights and older recordings use their own event times.
+   test('eva-director-duration',m.duration-975.0927237764349,1e-7);
+   assert.deepEqual(counts.slice(2),[58506,46804451]);
+   assert.equal(m.target,'Sagittarius A*');
+   test('eva-start',state(0,m.modeId).x-12.5,1e-10);
+   test('eva-horizon',state(m.tH,m.modeId).x-1-Math.sqrt(.19),1e-10);
+   test('eva-inside',state(m.tInside,m.modeId).x-1,1e-10);
+   test('eva-cut',state(m.duration,m.modeId).x-.8,1e-10);
+   assert(!state(m.duration-1e-6,m.modeId).cut&&state(m.duration,m.modeId).cut);
+   continue;
+ }
+ if(m.metric==='kerr'){
+   assert.deepEqual(counts.slice(2),m.startRs===10?[51739,41390978]:[316519,253215088]);
+   test('kerr-start',state(0,m.modeId).x-m.xStart,1e-10);
+   test('kerr-horizon',state(m.tH,m.modeId).x-1-Math.sqrt(.19),1e-10);
+   test('kerr-inside',state(m.tInside,m.modeId).x-1,1e-10);
+   test('kerr-cut',state(m.duration,m.modeId).x-.8,1e-10);
+   assert(!state(m.duration-1e-6,m.modeId).cut&&state(m.duration,m.modeId).cut);
+   continue;
+ }
  assert.deepEqual(counts,m.clock==='classic'?[1920,2400,4800,3840000]:
     m.startRs===10?[20286,25358,50715,40571325]:[126153,157691,315382,252305560]);
  test('start',state(0,m.modeId).x-m.xStart,1e-10);
@@ -50,11 +75,12 @@ for(let i=0;i<=24000;i++){
  }
 }
 r.minHeightFractionInDisc=closest;assert(closest>.023);
-const D=modes[4].tH-modes[2].tH;
+const legacy=(rs,v)=>resolve({modeId:rs+'rs-'+v});
+const D=legacy(34,'astro').tH-legacy(10,'astro').tH;
 for(let k=0;k<190;k++){
- const t=k/189*modes[2].duration;
- for(const i of [2,3]){
-  const u=properShot(t,16/9,modes[i]),v=properShot(t+D,16/9,modes[i+2]);
+ const t=k/189*legacy(10,'astro').duration;
+ for(const i of ['astro','cinema']){
+  const u=properShot(t,16/9,legacy(10,i)),v=properShot(t+D,16/9,legacy(34,i));
   test('shared-r',u.r-v.r,1e-9);test('shared-v',u.advanced-v.advanced,1e-9);
   for(let j=0;j<9;j++)test('shared-basis',u.basis.elements[j]-v.basis.elements[j],1e-9);
   test('handedness',u.basis.determinant()+1,2e-11);

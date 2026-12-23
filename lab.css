@@ -1,0 +1,122 @@
+#labDialog{width:min(93vw,1540px,166vh);height:min(94dvh,1060px);max-width:100vw;max-height:100dvh;border-radius:16px;background:#0e1115;padding:0;border-color:#44484e;overflow:hidden;font-size:clamp(13px,1.02vw,16px);font-variant-numeric:tabular-nums;--pad:clamp(16px,2vw,30px);--edge:#ffffff1e}
+#labDialog::backdrop{background:#030406ee}
+#labDialog header{height:4.2em;display:grid;grid-template-columns:1fr auto 1fr;margin:0;padding:0 var(--pad);border-bottom:1px solid var(--edge)}
+#labDialog header>div:first-child{display:flex;align-items:center;gap:.8em;letter-spacing:.25em}
+#labDialog header .icon{color:var(--gold);width:2.3em;height:2em}
+#labClose{justify-self:end;width:1.6em;height:1.6em;font-size:1.8em;font-weight:200}
+.labGrid{height:calc(100% - 4.2em);display:grid;grid-template-columns:1.55fr minmax(390px,1fr)}
+.labLeft{display:grid;grid-template-rows:minmax(0,1.65fr) auto minmax(0,1fr) auto;min-height:0;min-width:0;background:#050609}
+.labRight{display:flex;flex-direction:column;border-left:1px solid var(--edge);min-height:0;min-width:0}
+.labScroll{padding:var(--pad);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#57524b transparent;flex:1;min-height:0}
+.labRight footer{padding:1em var(--pad);border-top:1px solid var(--edge)}
+#labDialog button,#labDialog select{font-weight:500}
+#labDialog select,#labDialog input:not([type=range],[type=checkbox]){min-width:0;max-width:100%;border-radius:6px;border:1px solid #ffffff26;background:#06090e;padding:.42em .6em;font-size:.94em}
+#labDialog select{font-size:.92em;color:#ede9df}
+#labDialog input[type=range]{width:100%;height:23px;margin:0 0 .15em;accent-color:#e7c896}
+#labDialog input[type=number]{text-align:right;color:#f7daaa}
+#labDialog input[type=text],#labSaved{flex:1}
+.labRow,.labLine,.labButtons,.labSeek,.labBottom,.labSky,.labCaption{display:flex;align-items:center;justify-content:space-between;gap:.6em}
+.labScroll>.labRow:first-child{margin-bottom:1em}
+#labDialog .eyebrow,.labSky>span{color:var(--gold);font-size:.79em;letter-spacing:.14em;text-transform:uppercase;font-weight:500}
+#labDialog .switch{display:flex;align-items:stretch;gap:2px;background:#06080c;border:1px solid var(--edge);padding:3px;border-radius:8px}
+#labDialog .switch button,#labPresets button,#labDialog .smallButtons button{padding:.52em .68em;min-height:2.27em;border-radius:5px;font-size:.91em;white-space:nowrap}
+#labDialog .grow,#labDialog .grow button{flex:1}
+#labDialog header .switch button{padding-inline:1.7em;font-size:1em}
+#labDialog button[aria-pressed=true]{color:#ffe1b0;background:#362f27;box-shadow:inset 0 0 0 1px #d6a56670}
+#labDialog button:is(:hover,:focus-visible):not(.action.main){background-color:#272a30}
+#labPresets{display:flex;flex-wrap:wrap;gap:.36em;padding:.9em 0 1em}
+#labPresets button,#labDialog .smallButtons button{border:1px solid var(--edge);color:#d5d9dd;flex:auto}
+.labLine{display:grid;grid-template-columns:1fr 44% 3.1em;margin:.42em 0 .15em}
+.labLine span,.labLine button,.labScroll .minor,#labDialog small,#labDialog p,#labChecks{color:#afb9c5;font-size:.88em;line-height:1.42}
+#labDialog .smallButtons{gap:.23em;margin:.18em 0 .82em}
+#labDialog .smallButtons button{font-size:.84em;padding:.38em .21em}
+#labAdvanced{margin:.8em 0;padding:.78em 0;border-block:1px solid var(--edge);font-size:.96em;color:#b9c7d2}
+#labAdvanced[open] summary{margin-bottom:1em}
+#labStats{display:grid;grid-template-columns:1fr 1fr;gap:.6em 1em;font: .9em Consolas,monospace;margin:1.3em 0;white-space:pre}
+#labChecks{margin:.9em 0 1.2em;color:#9fced5;line-height:1.6}
+#labWarn:not(:empty){padding-bottom:1em;color:#ffba9a}
+#labDialog .labRight footer button{font-size:1.04em;padding:.74em .6em;min-height:42px}
+#labSave{padding:.6em;color:var(--gold)}
+#labSave+select{max-width:40%}
+#labDialog .labView,#labDialog .labGround{position:relative;min-height:0;overflow:hidden;background:#000}
+#labDialog .labGround{background:radial-gradient(ellipse at center,#121a20,#080c11)}
+.labView canvas,.labGround canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:none;object-fit:contain}
+.labView canvas:active,.labGround canvas:active{cursor:grabbing}
+.labSky,.labCaption{pointer-events:none;position:absolute;inset:0 0 auto;padding:.8em 1.3em;text-shadow:1px 1px 4px black;background:linear-gradient(#0009,transparent);min-height:3.3em}
+.labSky button{pointer-events:auto;background:#09101883;border:1px solid #fff3;padding:.4em .75em;border-radius:6px;font-size:.84em}
+.labCaption{inset:auto 0 0;font: .91em Consolas,monospace;color:#e0e9f4;background:linear-gradient(transparent,#000b)}
+.labSeek,.labBottom{padding:.7em 1.2em;border-block:1px solid var(--edge);background:#10151a}
+#labAnimate{min-width:2em;height:2.1em;color:var(--gold)}
+.labBottom{min-height:3.7em;border-bottom:none;color:#f2d2a8;font-size:.94em}
+.labBottom button{color:#d0d8e3}
+@media(max-width:930px),(max-height:610px){
+ #labDialog{width:100vw;height:100dvh;border-radius:0;--pad:14px}
+ .labGrid{grid-template-columns:1.3fr minmax(360px,1fr)}
+}
+@media(max-width:740px),(max-height:475px){
+ #labDialog{overflow-y:auto}
+ #labDialog header{position:sticky;top:0;background:#0e1115;z-index:2;height:3.9em}
+ #labDialog header b{display:none}
+ #labDialog header .switch button{padding-inline:.86em}
+ .labGrid{display:block;height:auto}
+ .labLeft{height:auto;grid-template-rows:56.25vw auto 180px auto}
+ .labRight{border:0}
+ .labScroll{overflow:visible;padding-bottom:0}
+ .labRight footer{position:sticky;bottom:0;background:#11161bfa}
+ #labDialog .switch button{padding-inline:.43em}
+ #labDialog .smallButtons{flex-wrap:wrap}
+ #labDialog .smallButtons button{min-height:2.75em}
+ #labDialog .labSky{padding:.5em .8em}
+ #labDialog .labCaption{padding:.5em .8em;font-size:.77em}
+ #labDialog .labLine{grid-template-columns:1fr 40% 3.1em}
+}
+#flights{display:contents}
+#evaEntrance{width:clamp(322px,28.6vw,680px)}
+#evaEntrance>button>span{flex:1}
+#labOpen{margin-top:.47em;background:linear-gradient(106deg,#162536de,#0a101caa);border-color:#a7c9ec94}
+#labOpen small,#labOpen .icon{color:#bcd9f2}
+#labOpen:is(:hover,:focus-visible){border-color:#dcf1ff;background-color:#2b4c6e;color:#fff}
+#evaFilms{margin-top:.28em;gap:.48em;flex-wrap:wrap;line-height:1.2}
+#evaFilms #labCustom{color:#c5ddf7}
+#evaFilms #labCustom:hover{color:white}
+@media(orientation:landscape) and (min-width:740px) and (min-height:481px){
+ #home{grid-template-columns:minmax(0,1fr) auto;gap:clamp(10px,1.9vh,30px) 2vw}
+ #flights{grid-area:1/2/3/3;display:flex;flex-direction:column;align-items:start;gap:clamp(14px,3vh,60px);padding-bottom:clamp(9px,1.7vh,28px)}
+ #flights .choice{align-self:start}
+ #home .title{padding-bottom:.26em}
+ .ui:before{background:linear-gradient(#0007,transparent 19%,transparent 36%,#0006 53%,#000b 71%,#000e)}
+}
+@media(orientation:landscape) and (min-width:740px) and (max-width:960px){
+ #home .title h1{font-size:5.6vw}
+ #home .subtitle{font-size:.96vw}
+ #evaEntrance>button{font-size:clamp(15px,1.75vw,17px);gap:.55em;padding-inline:.7em}
+ #evaEntrance .evaGo{display:none}
+ #evaFilms{font-size:11px}
+}
+@media(orientation:landscape) and (max-height:480px) and (min-width:578px){
+ #evaEntrance{width:min(100%,330px)}
+ #evaEntrance>button{min-height:44px;margin-top:4px}
+ #evaEntrance>button small{display:none}
+ #evaFilms{gap:0 .6em}
+}
+@media(orientation:portrait),(max-width:577px),(max-width:739px) and (min-height:481px){
+ #evaEntrance{width:min(100%,390px)}
+ #evaEntrance>button{min-height:48px}
+ #evaFilms{gap:0 .48em}
+ #home .title{position:static}
+ #home{max-height:calc(100dvh - var(--top) - var(--bottom) - 43px);overflow-y:auto;overflow-x:hidden;pointer-events:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:thin}
+}
+@media(max-width:350px){#evaFilms{font-size:10px}#evaEntrance>button small{letter-spacing:.055em}#evaEntrance .evaGo{display:none}}
+body[data-state=home] #metrics button{text-shadow:0 1px 5px #000,0 1px 11px #000}
+@media(orientation:portrait),(max-width:760px){
+ #labOpen{background-color:#06101dca}
+ #evaStart{background-color:#1b0f0acf}
+ #evaFilms button{text-shadow:0 1px 5px #000,0 0 8px #000}
+ .ui:before{background:linear-gradient(#0006,transparent 15%,#0002 26%,#0007 41%,#000b 70%,#000d)}
+}
+@media(max-width:440px){#qualities{display:grid;grid-template-columns:repeat(2,1fr)}}
+@media(orientation:landscape) and (min-width:578px) and (max-width:684px) and (max-height:480px){
+ #home .title h1{font-size:5.3vw} #home .subtitle{font-size:.87vw}
+ #evaEntrance>button{font-size:clamp(12px,2.14vw,14px);letter-spacing:0}
+ #home .title{padding:0}
+}

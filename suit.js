@@ -3,10 +3,17 @@ import {
   WebGLRenderTarget, HalfFloatType, LinearFilter, NoBlending, Mesh, LatheGeometry, Vector2
 } from 'three';
 import {makeGlove} from './glove.js';
-import {makeSleeve} from './sleeve.js';
+import {reflection} from './evaReflection.js';
+import {makeSleeve,makeEvaCuff} from './sleeve.js';
 import {createArticulation,bendShader,joint} from './articulation.js';
 import {smooth} from './shot.js';
 import {properPose,padPlane,padCentre} from './properBody.js';
+import {kerrPose,visibleSuit} from './kerrBody.js';
+import {evaPose,makeEvaWatch} from './evaBody.js';
+import {evaFinish} from './evaBodyFinish.js';
+import {thermalWeave,suitTransfers} from './evaBodyFabric.js';
+import {makeClasp} from './kerrClasp.js';
+import {makeYoke} from './kerrYoke.js';
 import {lowerArm} from './gaze.js';
 const vertexShader=`
 precision highp float;
@@ -17,6 +24,10 @@ uniform int slot;
 in vec3 position,normal;
 in vec2 uv;
 in vec2 grades;
+out vec3 pattern;
+#ifdef GLOVE
+in vec3 tailor;
+#endif
 #ifdef SLEEVE
 ${bendShader}
 #endif
@@ -44,6 +55,11 @@ out float ambient;
 flat out int matID;
 void main(){
   vec3 p=position,n=normal;
+  #ifdef GLOVE
+    pattern=tailor;
+  #else
+    pattern=vec3(uv,grades.x);
+  #endif
   ambient=grades.y;
   #ifdef GLOVE
     mat4 skin=bones[int(rig.x)]*(1.-rig.z)+bones[int(rig.y)]*rig.z;
@@ -84,7 +100,11 @@ void main(){
         float tension=sin(137.*q+position.x*141.)*bend;
         p+=nn*(.00057*pleat+.00029*tension)*rig.w;
         ambient*=1.-.15*abs(pleat)-.054*abs(tension);
+        #ifdef KERR_BODY
+        if(pressure>0.&&current==1&&q>.65) {
+        #else
         if(pressure>0.&&(current==1||current==5)&&q>.65) {
+        #endif
           // Constrain each overcap to its own half-space. The common flat
           // patch grows as the glove lining yields under continued flexion.
           vec3 facing=touchPlane.xyz*(current==1?1.:-1.);
@@ -124,6 +144,12 @@ precision highp float;
 precision highp int;
 uniform vec3 hot,ice,bounce;
 uniform float flux,blueShift;
+#ifdef EVA_BODY
+uniform float evaLamp,evaSlit;
+uniform mat3 mirrorBasis;
+uniform float exterior;
+${reflection}
+#endif
 uniform sampler2D wrinkles;
 in vec3 N,P;
 #ifdef PROPER_BODY
@@ -131,6 +157,9 @@ in vec3 N,P;
 in vec4 tipCoord;
 #endif
 uniform vec4 blockers[6];
+#ifdef KERR_BODY
+uniform vec4 contactPatch;
+#endif
 float shadowing(vec3 toward) {
   float shadow=0.;
   for(int i=0;i<6;i++){
@@ -150,11 +179,7 @@ in vec2 fabric;
 in float ambient;
 flat in int matID;
 out vec4 frag;
-const vec3 surfaces[10]=vec3[](
- vec3(.82,.806,.733),vec3(.50,.49,.437),vec3(.025,.029,.034),
- vec3(.175,.177,.170),vec3(.30,.32,.355),vec3(.62,.665,.698),
- vec3(.53,.034,.012),vec3(.73,.32,.068),vec3(.97,.887,.671),vec3(.064,.07,.079)
-);
+${evaFinish}
 vec3 shade(vec3 n,vec3 L,vec3 V,vec3 tint,vec3 col,float metal,float rough){
   vec3 H=normalize(L+V);
   float nl=dot(n,L),nv=max(.01,dot(n,V)),nh=max(0.,dot(n,H));
@@ -173,26 +198,15 @@ void main(){
   vec3 n=normalize(N);
   vec3 view=normalize(-P);
   vec2 st=fabric;
-  float weave=sin(st.x*378.+1.5*sin(21.*st.y))*sin(st.y*602.);
-  float rib=sin(st.y*439.2+.28*sin(20.*st.x));
-  float alias=smoothstep(.0003,.009,max(length(dFdx(st)),length(dFdy(st))));
   vec3 fuzz=texture(wrinkles,st*.83).rgb-.5;
   vec3 flock=texture(wrinkles,st*4.12).rgb-.5;
-  bool hard=matID==4||matID==5||matID==7;
-  bool fabricMat=matID==0||matID==1||matID==8||matID==9;
-  float metal=hard?.93:.015;
-  float rough=hard?(matID==4?.38:.265):(fabricMat?.79:.5);
-  vec3 color=surfaces[matID];
-  color*=clamp(1.+.34*fuzz.x+.51*flock.y, .53,1.33);
-  if(fabricMat)color*=(1.+(.17*weave+.18*rib)*(1.-alias));
-  n=normalize(n+(hard?.035:.165)*(fuzz+.76*flock+vec3(.3*weave,.21*rib,0.)*(1.-alias)));
+  float metal=0.,rough=.5;
+  vec3 color=vec3(1.);
+  thermalFabric(st,fuzz,flock,n,color,metal,rough);
   vec3 a=normalize(hot-P*.77);
   vec3 b=normalize(ice-P*.70);
   #ifdef PROPER_BODY
   a=normalize(hot);b=normalize(ice);
-  float scuff=smoothstep(.27,.46,abs(flock.x+.31*fuzz.g))*smoothstep(.04,.43,abs(fuzz.b));
-  rough+=scuff*(hard?.085:.036);
-  color=mix(color,color*vec3(1.08,1.05,.976),scuff);
   #ifdef GLOVE
   // Shallow ridges on the moulded pads, in unbent finger coordinates.
   // Derivative filtering keeps the narrow tread stable during flexion.
@@ -220,7 +234,30 @@ void main(){
   float rim=pow(1.-clamp(dot(n,view),.0,1.),4.);
   l+=.085*rim*vec3(.69,.83,1.)*(.4+metal);
   float ao=clamp(ambient,.1,1.);
-  frag=vec4(flux*l*ao*ao,1.);
+  #ifdef KERR_BODY
+  ao*=1.-contactPatch.w*(1.-smoothstep(.006,.027,length(P-contactPatch.xyz)));
+  #endif
+  #ifdef EVA_BODY
+  vec3 lamp=vec3(.012,.068,.006)-P;
+  float keyFlux=evaLamp/(.22+dot(lamp,lamp));
+  vec3 spill=shade(n,normalize(lamp),view,vec3(.95,1.,1.14)*keyFlux,color,metal,rough);
+  vec3 slit=normalize(vec3(-P.x,.26,-.38)-P*.36);
+  vec3 red=shade(n,slit,view,vec3(1.9,.165,.027),color,metal,rough);
+  vec3 diffused=fabricLight(n,view,a,color,metal,rough);
+  if(metal>.18&&exterior>.0){
+    vec3 ray=mirrorBasis*reflect(-view,n);
+    vec3 coating=mix(vec3(.046),color,metal);
+    vec3 env=stellarReflection(ray,rough*rough*.61+.016);
+    diffused+=env*mix(coating,vec3(1.),rim)*metal*exterior*.81;
+  }
+  float reflected=min(1.31,pow(max(flux,0.),.68));
+  vec3 base=flux*l*1.205+reflected*diffused*1.18;
+  base*=mix(vec3(1.),vec3(.83,.414,.338),evaSlit);
+  float cavity=mix(ao,ao*ao,.43);
+  frag=vec4((base+spill+evaSlit*red)*cavity,1.);
+  #else
+  frag=vec4(flux*(l+.48*fabricLight(n,view,a,color,metal,rough))*ao*ao,1.);
+  #endif
 }`;
 
 // Each take begins and ends out of frame. Wrist position is in metres from
@@ -378,8 +415,11 @@ export function createSuit(wrinkles) {
   const pass=new WebGLRenderTarget(1,1,{depthBuffer:true,stencilBuffer:false,type:HalfFloatType,
     minFilter:LinearFilter,magFilter:LinearFilter});
   const light={hot:{value:v(0,0,-1)},ice:{value:v(-.5,0,-1)},bounce:{value:v(0,-1,1)},
-    flux:{value:1},blueShift:{value:0},wrinkles:{value:wrinkles},
-    blockers:{value:Array.from({length:6},()=>new Vector4(0,0,0,0))}};
+    flux:{value:1},blueShift:{value:0},wrinkles:{value:wrinkles},evaLamp:{value:0},evaSlit:{value:0},
+    pressureWeave:{value:thermalWeave()},transfers:{value:suitTransfers()},
+    mirrorBasis:{value:null},celestialMirror:{value:null},exterior:{value:0},
+    blockers:{value:Array.from({length:6},()=>new Vector4(0,0,0,0))},
+    contactPatch:{value:new Vector4(0,0,0,0)}};
   const materials=[];
   function shader(slot,fold){
     const glove=slot===-1;
@@ -399,21 +439,59 @@ export function createSuit(wrinkles) {
     materials.push(s);
     return s;
   }
-  const fabrics=Object.fromEntries(vertexNames.map((key,i)=>[key,shader(i)]));
+  const fabrics=Object.fromEntries([...vertexNames,'porcelain'].map((key,i)=>[key,shader(i)]));
   const collar=makeCollar(fabrics);
   const arms={};
   for(let side of [-1,1]){
     const root=new Group();
     const glove=makeGlove(shader(-1),side);
+    glove.equipment(true);
+    glove.hand.material.uniforms.handSign={value:-side};
     const fold=createArticulation(side);
     const sleeve=makeSleeve({...fabrics,cloth:shader(0,fold),canvas:shader(1,fold),thread:shader(8,fold)},side);
+    sleeve.add(makeEvaCuff(fabrics,side));
     root.add(glove.hand,sleeve);scene.add(root);
     arms[side]={root,sleeve,fold,...glove};
   }
   scene.add(collar);
-  let nearest=1.,proper=false;
+  let nearest=1.,proper=false,kerr=false,eva=false,yoke;
   function motion(shot,aspect){
-    collar.visible=!!shot.observer?.turn;
+    if(kerr!==(shot.metric==='kerr'||!!shot.eva||!!shot.lab)){
+      kerr=shot.metric==='kerr'||!!shot.eva||!!shot.lab;
+      const l=arms[-1];
+      if(!l.clasp){
+        l.clasp=makeClasp(fabrics);
+        l.sleeve.add(l.clasp.socket);
+        yoke=makeYoke(fabrics);
+        collar.add(yoke);
+      }
+      l.clasp.socket.visible=kerr;
+      yoke.visible=kerr;
+      for(const mat of materials){
+        if(kerr)mat.defines.KERR_BODY=1;
+        else {
+          delete mat.defines.KERR_BODY;
+          mat.uniforms.touchPlane.value.set(...padPlane);
+          mat.uniforms.touchCentre.value.set(...padCentre);
+        }
+        mat.needsUpdate=true;
+      }
+    }
+    if(eva!==!!shot.eva){
+      eva=!!shot.eva;
+      const l=arms[-1];
+      if(!l.watch){
+        l.watch=makeEvaWatch(fabrics);
+        l.sleeve.add(l.watch.shell);
+      }
+      l.watch.shell.visible=eva;
+      for(const mat of materials){
+        if(eva)mat.defines.EVA_BODY=1;
+        else delete mat.defines.EVA_BODY;
+        mat.needsUpdate=true;
+      }
+    }
+    collar.visible=kerr||!!shot.observer?.turn;
     if(proper!==!!shot.proper){
       proper=!!shot.proper;
       for(const mat of materials) {
@@ -423,13 +501,14 @@ export function createSuit(wrinkles) {
       }
     }
     if(shot.proper){
-      nearest=properPose(shot,aspect,arms,camera,light);
+      nearest=eva?evaPose(shot,arms,camera,light,collar):kerr?kerrPose(shot,arms,camera,light):properPose(shot,aspect,arms,camera,light);
+      if(kerr&&!eva&&!visibleSuit(shot,arms,camera,collar))return false;
       for(const side of [-1,1]){
         const arm=arms[side];
         if(!arm.root.visible)continue;
         arm.fold.pose(arm.root.position,arm.sleeve);
       }
-      return nearest<1;
+      return eva||nearest<1;
     }
     const t=shot.t, o=shot.observer;
     nearest=1.;
@@ -513,15 +592,29 @@ export function createSuit(wrinkles) {
     return true;
   }
   return {pass,get distance(){return nearest;},draw(renderer,shot,w,h,jx,jy) {
-    if(!motion(shot,w/h))return false;
+    const tile=shot.metric==='kerr'||shot.eva||!!shot.lab?shot.tile:null;
+    const aspect=tile?tile.width/tile.height:w/h;
+    if(!motion(shot,aspect))return false;
+    if(shot.eva){
+      light.celestialMirror.value=shot.mirror;
+      light.mirrorBasis.value=shot.basis;
+      light.exterior.value=1.-shot.eva.room;
+    }
     pass.setSize(w,h);
+    camera.near=.025;
+    camera.far=eva?1e6:1.5;
     camera.fov=2*Math.atan(shot.vf)/deg;
-    camera.aspect=w/h;
-    camera.updateProjectionMatrix();
+    camera.aspect=aspect;
+    if(tile)camera.setViewOffset(tile.width,tile.height,tile.x,tile.y,w,h);
+    else if(camera.view?.enabled)camera.clearViewOffset();
+    else camera.updateProjectionMatrix();
     camera.projectionMatrix.elements[8]+=2*jx/w;
     camera.projectionMatrix.elements[9]+=2*jy/h;
     renderer.setRenderTarget(pass);
+    const alpha=eva?renderer.getClearAlpha?.():0;
+    if(alpha)renderer.setClearAlpha(0);
     renderer.clear(true,true,false);
+    if(alpha)renderer.setClearAlpha(alpha);
     renderer.render(scene,camera);
     return true;
   }};

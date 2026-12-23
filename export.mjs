@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { resolve as select } from './modes.js';
+import { normalizePose, snapshotTrack } from './recording.js';
 
 const RATE = 48000;
 const STRIDE = 4; // Stereo PCM16
@@ -16,7 +17,19 @@ const usage = `Usage   node export.mjs [options]
   --browser PATH    Browser executable (default Chrome, then Edge)
   --out DIR         Output folder (default ./frames). Completed files are skipped.
   --mode ID         classic-astro, classic-cinema, 10rs-astro (default), 10rs-cinema,
-                    34rs-astro or 34rs-cinema. Alias --modeId.
+                    34rs-astro, 34rs-cinema, kerr-10rs-astro, kerr-10rs-cinema,
+                    kerr-34rs-astro, kerr-34rs-cinema, kerr-eva, orbit-lab or custom-eva. Alias --modeId.
+  --orbit FILE      Saved flight or preset JSON (alias of --replay)
+  --projection sphere   Equirectangular sky in the current camera frame, use 2:1
+  --replay FILE     Orbit Lab, Custom Flight or EVA JSON. A partial recording
+                    ends at its saved time. Omit to use the director's flight.
+  --quaternion Q    Kerr camera x,y,z,w in transported coordinates, e.g. 0,0,0,1
+  --track FILE      Kerr camera recording saved in the player, or JSON keys
+                    [{time,quaternion}]. Use in place of --quaternion.
+  --reduce-motion   Reduce camera motion and sway in Kerr shots
+  --pass NAME       Kerr beauty (default), skyMask, direction, redshift,
+                    diskOnly, steps, grid, vacuum or sheet
+  --tile-size PX    Force native Kerr tiles up to this size
   --view NAME       Legacy Classic preset, astronaut or original, if no mode is set
   --hold            Include the silent black hold after a proper-time shot
   --start N         First frame, inclusive (default 0)
@@ -41,12 +54,13 @@ function ceilGrid(value) {
   return Math.abs(value - nearest) <= Math.abs(value) * Number.EPSILON * 2 ? nearest : Math.ceil(value);
 }
 
-function options() {
+async function options() {
   const string = { type: 'string' };
   const { values: args } = parseArgs({ options: {
     html: string, browser: string, out: string, start: string, end: string, fps: string,
     width: string, height: string, samples: string, timeout: string, view: string,
     mode: string, modeId: string, 'audio-start': string, 'audio-end': string,
+    quaternion: string, track: string, replay: string, orbit: string, pass: string, projection: string, 'tile-size': string, 'reduce-motion': {type:'boolean'},
     'wav-range': { type: 'boolean' }, hold: { type: 'boolean' }, estimate: { type: 'boolean' },
     wav: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
   } });
@@ -54,10 +68,15 @@ function options() {
   if (args.mode !== undefined && args.modeId !== undefined && args.mode !== args.modeId) {
     throw new Error('--mode and --modeId specify different modes. Supply a single mode ID.');
   }
-  const id = args.mode ?? args.modeId;
-  const mode = select({ modeId: id, view: args.view });
+  const inputPath = args.orbit ?? args.replay;
+  const replay = inputPath !== undefined ? JSON.parse(await readFile(resolve(inputPath),'utf8')) : undefined;
+  const id = args.mode ?? args.modeId ?? replay?.modeId ?? (replay ? replay.orbit?'orbit-lab':'kerr-eva' : undefined);
+  if (replay !== undefined && (!['orbit-lab','custom-eva','kerr-eva'].includes(id) || !replay || typeof replay !== 'object' || Array.isArray(replay)
+      || (replay.modeId && replay.modeId !== id))) throw new Error('Choose a valid mission or orbit JSON file.');
+  const mode = select({ modeId: id, view: args.view, replay });
   const { modeId, view } = mode;
-  const duration = mode.duration + (args.hold ? mode.endHold : 0);
+  const duration = replay?.complete===false && Number.isFinite(replay.elapsed)
+    ? Math.min(mode.duration,Math.max(0,replay.elapsed)) : mode.duration + (args.hold ? mode.endHold : 0);
   const wav = args.wav || args['wav-range'] || args['audio-start'] != null || args['audio-end'] != null;
   function numeric(key, fallback, min, max = Number.MAX_SAFE_INTEGER, fractional = false) {
     const raw = args[key] ?? String(fallback);
@@ -84,13 +103,37 @@ function options() {
   }
   const width = numeric('width', 3840, 1), height = numeric('height', 2160, 1);
   if (width * height > 35e6) throw new Error('Frame dimensions exceed the studio limit of 35,000,000 pixels.');
+  const camera = {};
+  if(replay){
+    camera.replayDigest=createHash('sha256').update(JSON.stringify(replay)).digest('hex');
+    if(replay.reduceMotion===true)camera.reduceMotion=true;
+  }
+  let track;
+  if (args.quaternion !== undefined && args.track !== undefined) throw new Error('Choose --track or --quaternion.');
+  if (args.track !== undefined) {
+    const input = JSON.parse(await readFile(resolve(args.track), 'utf8'));
+    if (input.modeId && input.modeId !== modeId) throw new Error('Camera recording is for '+input.modeId+', not '+modeId+'.');
+    if (input.reduceMotion === true) camera.reduceMotion = true;
+    track = snapshotTrack(input.track ?? input);
+    camera.trackDigest = createHash('sha256').update(JSON.stringify(track)).digest('hex');
+  }
+  if (args.quaternion !== undefined)
+    camera.quaternion = normalizePose(args.quaternion.split(',').map(part=>part.trim()?Number(part):NaN));
+  if (args['reduce-motion']) camera.reduceMotion = true;
+  if (args.pass !== undefined && args.pass !== 'beauty') {
+    if (!['skyMask','direction','redshift','diskOnly','steps','grid','vacuum','sheet'].includes(args.pass))
+      throw new Error('Unknown Kerr pass '+args.pass+'.');
+    camera.pass = args.pass;
+  }
+  if (args['tile-size'] !== undefined) camera.tileSize = numeric('tile-size',4096,1);
+  if (Object.keys(camera).length && !mode.lab && mode.metric !== 'kerr') throw new Error('Kerr camera and diagnostic options require a Kerr mode.');
   return {
-    estimate: args.estimate, first, last, duration,
+    estimate: args.estimate, first, last, duration, track, replay,
     html: args.html ? resolve(args.html) : join(import.meta.dirname, 'INFALL.html'),
     browser: args.browser && resolve(args.browser), out: resolve(args.out ?? 'frames'),
     start, end, wav, timeout: numeric('timeout', 300, 0.1, 2147483, true) * 1000,
     render: {
-      modeId, view, fps, width, height,
+      modeId, view, fps, width, height, projection:args.projection, ...camera,
       samples: numeric('samples', 16, 1, 128), format: 'png',
     },
   };
@@ -201,7 +244,7 @@ async function launch(path, signal, timeout) {
   throw new Error('Could not start a browser. Use --browser to specify a Chrome or Edge executable.\n' + failures.join('\n'));
 }
 
-async function openStudio(browser, { html, timeout, render }) {
+async function openStudio(browser, { html, timeout, render, track, replay }) {
   const page = await browser.newPage();
   page.on('pageerror', err => console.error('Page error', err.message));
   page.on('console', msg => { if (msg.type() === 'error') console.error('Browser console', msg.text().slice(0, 2000)); });
@@ -217,13 +260,19 @@ async function openStudio(browser, { html, timeout, render }) {
     .catch(err => { throw new Error(`The page did not signal window.studio.ready. Check the HTML file and WebGL2 support.\n${err.message}`); });
   // A dual-view build can silently treat a new mode as its Classic counterpart.
   const modes = await page.evaluate(() => window.studio.modes?.());
-  const expected = select(render);
+  const expected = select({...render,replay});
   if (modes || expected.clock !== 'classic') {
-    const m = modes?.find(entry => entry.modeId === render.modeId);
+    const m = replay ? await page.evaluate(r=>{
+      window.infallReplay=r;
+      return window.studio.state(0,r.modeId??(r.orbit?'orbit-lab':'kerr-eva'),r);
+    },replay) : modes?.find(entry => entry.modeId === render.modeId);
     if (!m || m.view !== render.view || Math.abs(m.duration - expected.duration) > 1e-7) {
       throw new Error(`The selected HTML file does not match the local settings for ${render.modeId}. Check --html.`);
     }
   }
+  // Send keys just once. Subsequent frames only need an immutable local
+  // track reference. The content digest participates in resume validation.
+  if (track) await page.evaluate(keys=>{ window.infallTrack = window.studio.track(keys); },track);
   return page;
 }
 
@@ -232,8 +281,13 @@ async function renderBytes(page, params, timeout) {
   try {
     const url = await Promise.race([
       page.evaluate(p => {
+        if (window.infallReplay) p.replay = window.infallReplay;
         if (p.format === 'pcm') return window.studio.pcm(p);
         if (p.format === 'wav') return window.studio.wav(p);
+        if (p.trackDigest) {
+          delete p.trackDigest;
+          p.track = window.infallTrack;
+        }
         return window.studio.frame(p);
       }, params),
       new Promise((_, reject) => {
@@ -382,7 +436,7 @@ async function main(cfg) {
 }
 
 try {
-  const cfg = options();
+  const cfg = await options();
   if (cfg) await main(cfg);
   else console.log(usage);
 } catch (err) {

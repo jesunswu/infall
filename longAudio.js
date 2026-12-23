@@ -1,4 +1,5 @@
 import {events} from './events.js';
+import {kerrEvents} from './kerrEvents.js';
 
 const RATE = 48000;
 const BLOCK = RATE/2;
@@ -7,7 +8,7 @@ const abort = () => new DOMException('Audio task cancelled','AbortError');
 // Only sources inside the suit. The minimum damping and the 120 ms of pre-roll
 // are chosen together, so filter decay and the longest shell reflection both
 // fit before the first sample of every addressable tile.
-function suitBlock(base,L,R,bodyAt){
+export function suitBlock(base,L,R,bodyAt,kerr=false,hardware=null){
   const rate=48000, hop=120, pi=Math.PI, s=Math.sin;
   const lp=new Float64Array(32), bp=new Float64Array(32);
   const mouth=new Float32Array(L.length);
@@ -68,14 +69,15 @@ function suitBlock(base,L,R,bodyAt){
     const cloth=rub*(.75+.15*s(51.1*t+1.76*s(37*t))+.10*s(127.4*t));
     const pad=h.contact*(1-h.contact);
     const press=t<1?.98*pad*4:.42*pad*4;
-    const tap=t>.407?bell((t-.433)/.014):0;
+    const tap=kerr?0:t>.407?bell((t-.433)/.014):0;
     band(1,417+132*s(14*t),.95,.031*cloth,.71*side);
     band(2,1376+213*s(36.6*t),.73,.019*cloth,.79*side);
     band(4,3214+862*s(42.3*t),.63,.008*cloth,.61*side);
     band(1,173+47*press,.73,.025*press+.024*tap,-.49);
     band(4,778+124*s(50.8*t),.42,.016*press+.022*tap,-.77);
     // Audible transmission slowly fades in well after the opening quiet.
-    const heart=(.014+.054*p)*(.47*(1-ease((t+938)/93))+ease((t+807)/57));
+    const heart=kerr?(.014+.043*p)*(.48+.52*ease((t+430)/218)):
+      (.014+.054*p)*(.47*(1-ease((t+938)/93))+ease((t+807)/57));
     band(0,124+33*beat,.78,beat*heart*.4,-.14);
     bands=j;
     // Fan rotor with mechanical sidebands, below the circulating air.
@@ -151,6 +153,25 @@ function suitBlock(base,L,R,bodyAt){
     }
     const swap=a;a=b;b=swap;
   }
+  if(kerr&&kerr!=='eva'){
+    // Briefly excite the cuff, through the suit and the neck seal. The
+    // elastomer damps the return. No event is triggered by the horizon.
+    for(const [at,strength] of [[.4,.043],[1.03,.014]]){
+      const first=Math.max(0,Math.ceil(at*rate-base));
+      const last=Math.min(L.length,Math.ceil((at+.28)*rate-base));
+      for(let i=first;i<last;i++){
+        const age=(base+i)/rate-at, a=age*(2*pi);
+        const press=ease(age/.0027)*Math.exp(-age/.042);
+        const spring=.47*s(276*a)+.37*s(418*a+.35)+.18*s(1331*a)*Math.exp(-age/.009);
+        const shell=.68*s(121*a)+.31*s(168*a+.3);
+        L[i]+=strength*press*(spring+.82*shell);
+        R[i]+=strength*press*(.63*spring+.71*shell);
+      }
+    }
+  }
+  if(hardware){
+    hardware[0].set(L);hardware[1].set(R);
+  }
   for(let i=332;i<L.length;i++){
     const ear=mouth[i]+.117*mouth[i-17]-.083*mouth[i-39]+.075*mouth[i-92];
     L[i]+=ear+.134*mouth[i-45]-.101*mouth[i-83]+.074*mouth[i-161]+.041*mouth[i-321];
@@ -161,7 +182,7 @@ function suitBlock(base,L,R,bodyAt){
 // Cinematic score. Each cue is a new voicing, with a composed entry time
 // (seconds before or after crossing), register, orchestration and dynamic.
 // Roots are in semitones above C1. Other pitches are relative to that C1.
-function composition(){
+function composition(kerr=false,mode={}){
   const chords=[
     [0,19,26,31,38,43,51],[-2,17,24,29,36,41,50],[3,19,26,34,38,43,50],
     [5,17,24,31,39,43,48],[-4,15,24,31,36,39,46],[7,19,26,33,38,43,48],
@@ -189,10 +210,24 @@ function composition(){
     [-143,2,.78],[-103,5,.91],[-74,13,.49],[-53,14,.76],
     [-29,12,.86],[-12,15,.96],[7.31,4,.87],[16.19,0,1.09],[41,-1,0]
   ];
+  if(kerr){
+    // Let the glass notes open out into a single unresolved phrase. The
+    // last long note runs beyond the intentional cut at x=0.8.
+    cues.splice(cues.findIndex(c=>c[0]===-74),9,
+      [-74,13,.47],[-51,14,.66],[-30,12,.61],[-15.5,6,.43],[4.12,10,.63],[36,-1,0]);
+  }
   const score=[];
-  let seed=0x5577a451;
+  let seed=kerr?0x790f3a1:0x5577a451;
   const rng=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
   function note(kind,at,len,key,amp,pan){
+    if(kerr){
+      // Longer silences in the distant part of the flight. Move the upper
+      // voices into a higher inversion while keeping the bass in register.
+      if(at<-950&&(kind===2||kind===3)&&rng()<.51)return;
+      if(kind>0)key+=5;
+      else key-=7;
+      amp*=kind===0?.83:.76;
+    }
     score.push({kind,at,len,f:32.7031956626*2**(key/12),amp,pan,seed:6.28*rng()});
   }
   for(let i=0;i<cues.length-1;i++){
@@ -230,9 +265,47 @@ function composition(){
       [-17.82,48,.021,.26],[-9.43,43,.024,-.33],[4.6,36,.028,-.19]]){
     note(3,at,24,key,strength,pan);
   }
-  note(2,-37,61,31,.026,-.18);
-  note(1,-18.6,44,24,.053,.19);
-  note(1,9.8,25,19,.083,-.23);
+  if(kerr){
+    note(2,-51.6,71,31,.022,-.31);
+    note(1,-24.8,49,24,.041,.24);
+    note(1,-11.3,44,15,.038,-.15);
+    note(3,7.4,25,38,.028,.23);
+  }else{
+    note(2,-37,61,31,.026,-.18);
+    note(1,-18.6,44,24,.053,.19);
+    note(1,9.8,25,19,.083,-.23);
+  }
+  if(mode.lab){
+    // Each onset is in proper seconds on the same sample grid as the
+    // existing cues. Long approaches can start well before that score.
+    const turn=mode.tTurn;
+    if(turn!=null){
+      // Shift the inbound climax to periapsis. Orchestrate the outbound
+      // return independently so that individual instruments still decay forward.
+      const delta=turn-mode.tH;
+      for(const n of score)n.at+=delta;
+      const span=mode.tCut-turn;
+      for(let j=0,u=14;u<span;u+=83+27*rng(),j++){
+        const keys=chords[[10,2,7,0,4,12,8][j%7]],amp=.075*Math.exp(-2*u/span);
+        note(0,delta+u,144,keys[0],amp,0);
+        note(1,delta+u+6,110,keys[2],amp*.61,-.51);
+        note(1,delta+u+18,83,keys[3],amp*.47,.43);
+        note(3,delta+u+37,32,keys[4],amp*.61,.19);
+      }
+    }
+    if(mode.startRs===34){
+      // An unbroken low pedal beneath the rests of the long opening.
+      for(let at=-mode.tH-24;at<Math.min(-3000,(turn??mode.tH)-mode.tH-1200);at+=142){
+        note(0,at,216,0,.008,0);note(1,at+26,160,19,.0026,.37);
+      }
+    }
+    for(let j=0,u=0;u<(turn??mode.tH)-5266;u+=104,j++){
+      const keys=chords[[0,12,9,4,2,10][j%6]],at=(turn??mode.tH)-mode.tH-5370-u;
+      note(0,at,119,keys[0],.036,0);
+      note(1,at+19,77,keys[2],.019,-.42);
+      note(1,at+36,68,keys[4],.021,.41);
+    }
+  }
   return score;
 }
 
@@ -301,13 +374,22 @@ function scoreBlock(base,L,R,score){
 // per output frame, preserves the sub-sample part for the whole film.
 function synthesizer(mode, bodyAt, makeScore, suit, music) {
   const rate=48000, frames=24000, hop=120, pre=5760, pad=2*hop;
-  const horizon=Math.ceil(mode.tH*rate), fraction=horizon-mode.tH*rate;
-  const cut=Math.ceil(mode.tCut*rate), tail=mode.tCut*rate;
+  // Both Kerr cuts address the exact same samples. Snap the 10 Rs splice
+  // once to the nearest integer sample of the full take, never per block.
+  // For the supplied orbit this is 0.4042 samples early (8.42 microseconds).
+  const kerr=!!mode.lab||mode.metric==='kerr', origin=kerr?mode.offset:0;
+  const join=Math.round(origin*rate);
+  const H=(mode.tH+origin)*rate;
+  const horizon=Math.ceil(H),fraction=horizon-H;
+  const tail=(mode.tCut+origin)*rate,cut=Math.ceil(tail);
   const astro=mode.view==='astronaut';
-  const score=astro?null:makeScore();
+  const score=astro?null:makeScore(kerr,mode);
   const ease = x => {x=Math.min(1,Math.max(0,x));return x*x*(3-2*x)};
   const L=new Float32Array(frames+pre+pad), R=new Float32Array(L.length);
   const left=new Float32Array(frames), right=new Float32Array(frames);
+  const pair=n=>[new Float32Array(n),new Float32Array(n)];
+  const hardware=mode.liveBuses?pair(L.length):null;
+  const body=hardware?pair(frames):null;
   const pi=Math.PI, sinc=x=>Math.abs(x)<1e-12?1:Math.sin(pi*x)/(pi*x);
   // Reconstruction also removes ultrasonic aliases from the saturator.
   // The Blackman-Harris window rolls off the noisy helmet mic above 15 kHz.
@@ -323,15 +405,19 @@ function synthesizer(mode, bodyAt, makeScore, suit, music) {
     const base=Math.floor((start-horizon)/hop)*hop-pre;
     const offset=start-horizon-base;
     L.fill(0); R.fill(0);
-    if(astro)suit(base,L,R,bodyAt);
+    if(astro)suit(base,L,R,bodyAt,kerr,hardware);
     else music(base,L,R,score);
     for(let i=offset-15;i<offset+frames+16;i++){
       if(!Number.isFinite(L[i]+R[i]))throw Error('Non-finite signal at '+mode.modeId+' frame '+(start+i-offset));
       L[i]=Math.tanh(L[i]);R[i]=Math.tanh(R[i]);
+      if(hardware){
+        hardware[0][i]=Math.tanh(hardware[0][i]);
+        hardware[1][i]=Math.tanh(hardware[1][i]);
+      }
     }
     for(let i=0;i<frames;i++){
       const n=start+i;
-      if(n>=cut){left[i]=right[i]=0;continue}
+      if(n>=cut){left[i]=right[i]=0;if(body)body[0][i]=body[1][i]=0;continue}
       const j=offset+i-15;
       let a=0,b=0;
       for(let k=0;k<32;k++){a+=L[j+k]*weights[k];b+=R[j+k]*weights[k]}
@@ -339,13 +425,23 @@ function synthesizer(mode, bodyAt, makeScore, suit, music) {
       const gate=.955*ease(n/192)*ease((tail-n)/192);
       if(!Number.isFinite(a+b))throw Error('Non-finite signal at '+mode.modeId+' frame '+n);
       left[i]=gate*a;right[i]=gate*b;
+      if(hardware){
+        let l=0,r=0;
+        for(let k=0;k<32;k++){
+          l+=hardware[0][j+k]*weights[k];
+          r+=hardware[1][j+k]*weights[k];
+        }
+        body[0][i]=gate*l;body[1][i]=gate*r;
+        left[i]-=body[0][i];right[i]-=body[1][i];
+      }
     }
     cached=start;
   }
   // One reusable, aligned half-second tile. Arbitrary range requests and
   // partial exports always get exactly the same warm-up and control grid.
   return (start,count,asPCM=false) => {
-    const dst=asPCM?new Uint8Array(count*4):[new Float32Array(count),new Float32Array(count)];
+    start+=join;
+    const dst=asPCM?new Uint8Array(count*4):hardware?[...pair(count),...pair(count)]:pair(count);
     const view=asPCM?new DataView(dst.buffer):null;
     let pos=0;
     while(pos<count && start+pos<cut){
@@ -360,6 +456,10 @@ function synthesizer(mode, bodyAt, makeScore, suit, music) {
       }else{
         dst[0].set(left.subarray(k,k+len),pos);
         dst[1].set(right.subarray(k,k+len),pos);
+        if(body){
+          dst[2].set(body[0].subarray(k,k+len),pos);
+          dst[3].set(body[1].subarray(k,k+len),pos);
+        }
       }
       pos+=len;
     }
@@ -381,13 +481,20 @@ function offlineWorker(synth,body,score,suit,music) {
 }
 
 export function createMixer(mode){
-  return synthesizer(mode,events,composition,suitBlock,scoreBlock);
+  return synthesizer(mode,mode.lab||mode.metric==='kerr'?kerrEvents:events,composition,suitBlock,scoreBlock);
 }
 
 function channel(mode,asPCM,signal){
-  if (!Number.isFinite(mode.tH) || !(mode.tCut>mode.tH) ||
+  if(mode.lab&&mode.tH==null)mode={...mode,tH:mode.tCut+180};
+  if (!Number.isFinite(mode.tH) || !(mode.tCut>mode.tH||mode.lab) ||
       (mode.view!=='astronaut' && mode.view!=='original')) throw Error('Invalid proper-time audio configuration');
-  const config={modeId:mode.modeId,view:mode.view,tH:mode.tH,tCut:mode.tCut};
+  const config={modeId:mode.modeId,view:mode.view,tH:mode.tH,tCut:mode.tCut,lab:mode.lab,tTurn:mode.tTurn,startRs:mode.startRs,
+    metric:mode.lab?'kerr':mode.metric,offset:mode.offset,liveBuses:!asPCM&&(!!mode.lab||mode.metric==='kerr')&&mode.view==='astronaut'};
+  const body=config.metric==='kerr'?kerrEvents:events;
+  const code=()=> '('+offlineWorker+')('+[synthesizer,body,composition,suitBlock,scoreBlock].join(',')+');';
+  return audioChannel(config,asPCM,signal,createMixer,code);
+}
+export function audioChannel(config,asPCM,signal,createRenderer,source){
   let worker=null, render=null, busy=null, stopped=false;
   function finish(data){
     if(!busy||stopped)return;
@@ -400,16 +507,16 @@ function channel(mode,asPCM,signal){
     const job=busy;
     if(!job)return;
     try{
-      if(!render)render=createMixer(config);
+      if(!render)render=createRenderer(config);
       const {start,count}=job;
-      const dst=asPCM?new Uint8Array(count*4):[new Float32Array(count),new Float32Array(count)];
+      const dst=asPCM?new Uint8Array(count*4):Array.from({length:config.liveBuses?4:2},()=>new Float32Array(count));
       for(let i=0;i<count;){
         await new Promise(resolve=>setTimeout(resolve,0));
         if(stopped||job!==busy)return;
         const len=Math.min(count-i,BLOCK-(start+i)%BLOCK);
         const samples=render(start+i,len,asPCM);
         if(asPCM)dst.set(samples,4*i);
-        else{dst[0].set(samples[0],i);dst[1].set(samples[1],i)}
+        else for(let j=0;j<dst.length;j++)dst[j].set(samples[j],i);
         i+=len;
       }
       finish({result:dst});
@@ -425,7 +532,7 @@ function channel(mode,asPCM,signal){
   else signal?.addEventListener('abort',dispose,{once:true});
   if(!stopped && typeof Worker==='function'){
     try{
-      const code='('+offlineWorker+')('+[synthesizer,events,composition,suitBlock,scoreBlock].join(',')+');';
+      const code=source();
       const url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
       try{worker=new Worker(url)}finally{URL.revokeObjectURL(url)}
       worker.onmessage=({data})=>finish(data);
@@ -471,6 +578,16 @@ export class LongScore {
     this.volume=Math.min(1,Math.max(0,Number(v)||0));
     if(this.master)this.master.gain.setTargetAtTime(this.volume,this.ctx.currentTime,.008);
   }
+  setHead(shot){
+    if(!shot?.observer||!shot.qHead||!shot.qBody||(!this.mode.lab&&this.mode.metric!=='kerr'))return;
+    const {x,y,z,w}=shot.qBody.clone().invert().multiply(shot.qHead);
+    const yaw=2*(y*w+x*z),o=shot.observer;
+    // Changes relative to the director's naturally pitched and turned head
+    // only. Keep the voice centred inside the helmet. A small binaural
+    // balance shift follows the vents, sleeves and chest transducer.
+    this.pan=.48*(yaw+Math.sin(o.yaw)*Math.cos(o.pitch));
+    if(this.run?.panner)this.run.panner.pan.setTargetAtTime(this.pan,this.ctx.currentTime,.039);
+  }
   time(){
     const r=this.run;
     if(!r||r.origin===null)return this.position;
@@ -503,25 +620,43 @@ export class LongScore {
       if(!ctx){r.origin=performance.now()/1000-this.position/rate;return true}
       // Call resume synchronously in the original Play gesture.
       const resume=ctx.state==='running'?null:ctx.resume();
-      r.gate=ctx.createGain();r.gate.connect(this.master);
+      this.route(r);
       if(n>=this.cut){
         await resume;
         if(this.run!==r)return false;
         r.origin=ctx.currentTime-this.position/rate;
         return true;
       }
-      r.stream=channel(this.mode,false);
-      const [first]=await Promise.all([r.stream.read(n,Math.min(BLOCK,this.cut-n)),resume]);
+      r.stream=this.audioStream?.()??channel(this.mode,false);
+      const lead=this.startupFrames?.(n,rate)??BLOCK;
+      const [first]=await Promise.all([r.stream.read(n,Math.min(lead,this.cut-n)),resume]);
       if(this.run!==r)return false;
       const start=ctx.currentTime+.035;
       r.origin=start-this.position/rate;
-      if(n>0){r.gate.gain.setValueAtTime(0,start);r.gate.gain.linearRampToValueAtTime(1,start+.005)}
+      if(n>0||this.mode.offset){r.gate.gain.setValueAtTime(0,start);r.gate.gain.linearRampToValueAtTime(1,start+.005)}
       this.schedule(r,first);
       this.pump(r);
       return true;
     }catch(e){
       if(this.run!==r)return false;
       this.pause();throw e;
+    }
+  }
+  route(r){
+    const ctx=this.ctx;
+    r.gate=ctx.createGain();r.gate.connect(this.master);
+    if((this.mode.lab||this.mode.metric==='kerr')&&this.mode.view==='astronaut'){
+      const split=r.split=ctx.createChannelSplitter(4);
+      const voice=ctx.createChannelMerger(2),body=ctx.createChannelMerger(2);
+      for(let i=0;i<2;i++){
+        split.connect(voice,i,i);split.connect(body,2+i,i);
+      }
+      voice.connect(r.gate);
+      if(ctx.createStereoPanner){
+        r.panner=ctx.createStereoPanner();
+        r.panner.pan.value=this.pan??0;
+        body.connect(r.panner);r.panner.connect(r.gate);
+      }else body.connect(r.gate);
     }
   }
   schedule(r,channels){
@@ -531,15 +666,15 @@ export class LongScore {
     const now=ctx.currentTime;
     if(now>t)this.underruns++;
     if(now>=t+len/(RATE*r.rate))return;
-    const buf=ctx.createBuffer(2,len,RATE);
-    buf.copyToChannel(channels[0],0);buf.copyToChannel(channels[1],1);
+    const buf=ctx.createBuffer(channels.length,len,RATE);
+    for(let i=0;i<channels.length;i++)buf.copyToChannel(channels[i],i);
     const node=ctx.createBufferSource();
     node.playbackRate.value=r.rate;
-    node.buffer=buf;node.connect(r.gate);
-    r.nodes.add(node);r.bytes+=len*8;
+    node.buffer=buf;node.connect(r.split??r.gate);
+    r.nodes.add(node);r.bytes+=len*4*channels.length;
     node.onended=()=>{
       node.disconnect();node.onended=null;
-      r.nodes.delete(node);r.bytes-=len*8;
+      r.nodes.delete(node);r.bytes-=len*4*channels.length;
       if(!r.nodes.size && this.run!==r)r.gate.disconnect();
     };
     node.start(Math.max(t,now),Math.max(0,now-t)*r.rate);

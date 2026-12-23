@@ -1,6 +1,10 @@
 // Close-focus helmet rim and polycarbonate shell. Only the reflections and
 // veiling glare use the reduced HDR image. Rays through clear glass keep
 // their original lensed direction. Off-axis eye relief follows the gaze.
+#ifdef KERR
+uniform float lensFocal,glowGain;
+uniform vec2 tileOrigin,fullFrame;
+#endif
 uniform vec4 eye;
 uniform vec3 breathFilm;
 uniform sampler2D flaws;
@@ -9,8 +13,13 @@ uniform vec3 visorKey,visorRim;
 #endif
 float bellV(float a,float w){return exp(-a*a/(w*w));}
 vec3 helmet(vec3 surface){
+  #ifdef KERR
+  vec2 ndc=(tileOrigin+gl_FragCoord.xy)*2./fullFrame-1.;
+  float aspect=fullFrame.x/fullFrame.y;
+  #else
   vec2 ndc=vUv*2.-1.;
   float aspect=frame.x/frame.y;
+  #endif
   vec2 q=ndc*vec2(.955,.951)+eye.xy;
   q+=vec2(.015*eye.w*q.y,-.02*eye.w*q.x+.017);
   q.x*=1.-.022*q.y;
@@ -32,7 +41,11 @@ vec3 helmet(vec3 surface){
   #ifdef PROPER
     // The wearer is inside the curved shield. Keep the direct path sharp.
     // The displaced return travels twice through a thin second pane.
+    #ifdef KERR
+    vec3 lineOfSight=normalize(vec3(ndc*vec2(aspect,1.)*lensFocal,-1.));
+    #else
     vec3 lineOfSight=normalize(vec3(ndc*vec2(aspect,1.)*.674508517,-1.));
+    #endif
     vec3 inside=normalize(vec3(-q*vec2(.409,.258),1.-.04*r*r));
     vec3 returnRay=reflect(lineOfSight,inside);
     float cosI=clamp(-dot(inside,lineOfSight),.01,1.);

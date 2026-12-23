@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#000000">
+<meta name="author" content="JesunsWu">
 <meta name="color-scheme" content="dark">
 <title>INFALL · Falling into a Black Hole</title>
 <style>/*__STYLE__*/</style>
@@ -24,17 +25,50 @@
   <symbol id="arrow" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
   <symbol id="pan" viewBox="0 0 24 24"><path d="M9 4c-4 .6-6.5 2-6.5 3.7 0 2.3 4.2 4.2 9.5 4.2s9.5-1.9 9.5-4.2C21.5 6 19 4.6 15 4M9 16l4-4-4-4M2.5 13v3c0 2.3 4.2 4.2 9.5 4.2s9.5-1.9 9.5-4.2v-3"/></symbol>
   <symbol id="aim" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.7"/><circle cx="12" cy="12" r="1.5"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/></symbol>
+  <symbol id="reverse" viewBox="0 0 24 24"><path d="M6.5 8.6 2.8 12l3.7 3.4M3 12h12.3c2.7 0 4.9 1.4 4.9 3.7s-2.2 3.6-4.9 3.6H12M20.8 4l-4.4 4.4M16.4 4l4.4 4.4"/></symbol>
+  <symbol id="sphere" viewBox="0 0 28 24"><circle cx="14" cy="12" r="8.3"/><path d="M6.2 9.3c1.8 4.1 13.7 4.1 15.6 0M6.2 14.7c1.8-4.1 13.7-4.1 15.6 0" opacity=".57"/></symbol>
+  <symbol id="spin" viewBox="0 0 28 24"><circle cx="14" cy="12" r="7.2"/><path d="M21 6.1c3.1-.6 5-.2 5.5 1C27.4 9.4 22.5 13 15.4 16S2.5 20 1.5 17.4c-.46-1.3.93-3.3 4-5.5"/></symbol>
   <symbol id="heart" viewBox="0 0 24 24"><path d="M12 20.5S2 14.3 2 8.2C2 3.3 8.8 1.5 12 6.75c3.2-5.25 10-3.45 10 1.45 0 6.1-10 12.3-10 12.3Z"/></symbol>
   <symbol id="github" viewBox="0 0 24 24"><path d="M12 .7C5.65.7.5 5.84.5 12.2c0 5.08 3.3 9.4 7.87 10.92.57.1.78-.25.78-.56l-.02-2.13c-3.2.71-3.86-1.35-3.86-1.35-.52-1.33-1.28-1.68-1.28-1.68-1.04-.73.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.02 1.76 2.68 1.25 3.34.95.1-.75.4-1.25.73-1.54-2.55-.3-5.24-1.28-5.24-5.69 0-1.26.46-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.16 1.18A10.8 10.8 0 0 1 12 6.26c.98 0 1.95.13 2.87.37 2.2-1.49 3.16-1.18 3.16-1.18.64 1.59.24 2.76.12 3.05.75.81 1.19 1.84 1.19 3.1 0 4.43-2.7 5.39-5.26 5.68.42.36.78 1.05.78 2.13l-.01 3.15c0 .31.21.67.79.56a11.5 11.5 0 0 0 7.86-10.92C23.5 5.84 18.35.7 12 .7Z"/></symbol>
 </svg>
+<dialog id="labDialog" aria-label="Orbit Lab"></dialog>
 <canvas id="view" aria-label="INFALL. Drag to look around. Click to pause or resume."></canvas>
 <div id="status" role="status">Rendering the star field…</div>
+<button id="recover" hidden>Choose another view</button>
+<section id="evaHud" hidden aria-label="Mission controls">
+  <div class="evaTop">
+    <div class="met"><span id="evaClock"></span><span id="evaDeadline"></span></div>
+    <button id="evaQuiet" aria-label="Hide controls" aria-keyshortcuts="Z" aria-pressed="false"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12Q12-2 22 12Q12 26 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="quietLine" d="M4 3 20 21"/></svg></button>
+    <button id="evaPause" aria-label="Pause mission" aria-keyshortcuts="Space"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="3"/></svg></button>
+  </div>
+  <div id="evaAlerts" role="status" aria-live="polite"></div>
+  <div id="evaTasks">
+    <div id="evaConsole">
+      <span id="evaPhase"></span>
+      <button id="evaUse"><kbd id="evaHotkey">E</kbd><span id="evaTask"></span></button>
+      <div id="evaProgress"></div>
+    </div>
+    <div id="evaRepair" role="group" aria-label="Propulsion bus interlocks"></div>
+  </div>
+  <div id="evaThrusters" hidden>
+    <div id="evaRange"></div>
+    <div id="evaControls" role="group" aria-label="Suit controls"></div>
+  </div>
+</section>
+<section id="evaFailure" hidden role="alertdialog" aria-labelledby="failTitle">
+  <span>Propulsion bus · Window closed</span>
+  <h2 id="failTitle">Maneuver aborted</h2>
+  <p id="failCause"></p>
+  <button class="action main" id="evaRetry">Restore checkpoint</button>
+  <button class="action" id="evaLeave">Choose view</button>
+</section>
 <main class="ui">
 <nav aria-label="Playback controls">
   <div class="navLeft">
     <div class="ear"><svg class="icon"><use href="#phones"/></svg><span>Headphones recommended</span></div>
     <button id="back" title="Choose a scene and view (H)"><svg class="icon"><use href="#arrow"/></svg>Choose view</button>
     <div id="lookHint"><svg class="icon"><use href="#pan"/></svg><span>Drag to look</span></div>
+    <button id="lookBack" hidden aria-keyshortcuts="B" title="Look back toward the sky (B)"><svg aria-hidden="true" class="icon"><use href="#reverse"/></svg><span>Look back</span></button>
     <button id="centerView" hidden aria-label="Recenter view" title="Recenter view (C)"><svg class="icon"><use href="#aim"/></svg><span>Recenter</span></button>
   </div>
   <div class="tools">
@@ -44,8 +78,21 @@
   </div>
 </nav>
 <section id="home" aria-label="Choose your scene and view">
-  <div class="title"><h1>INFALL</h1><div class="subtitle">Falling into a black hole</div></div>
-  <div id="modes" role="radiogroup" aria-label="Choose one of six films"></div>
+  <div class="title"><h1>INFALL</h1><div class="subtitle" id="destination">Sagittarius A* · Galactic Center</div></div>
+  <div id="evaEntrance" role="group" aria-label="The Last EVA and Orbit Lab">
+    <button id="evaStart"><svg class="icon" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16"/><path d="M10 32 24 7l-1 15 5.5 7-9-2L16 31l1-6-4-1M4 16l2 1M29 8l-1.8 2.5M33 26l2 .8"/><path d="m25 16 8 2m-5-5 2 8M4 30 18 8"/></svg><span><small>Story mode &nbsp; / &nbsp; Astronaut POV</small>Play The Last EVA</span><svg class="icon evaGo" aria-hidden="true"><use href="#arrow"/></svg></button>
+    <button id="labOpen" aria-label="Orbit Lab" aria-haspopup="dialog"><svg class="icon" viewBox="0 0 40 40" aria-hidden="true"><g transform="rotate(-34 20 20)"><circle cx="20" cy="20" r="11.6"/><path d="M8.9 14.3C-3 16.5-3 27 20 27s23-10.5 11.1-12.7M11 18q9-4.6 18 0"/><circle cx="31.8" cy="26" r="2.2" fill="currentColor"/></g></svg><span><small>Design your trajectory</small>Orbit Lab</span><svg class="icon evaGo" aria-hidden="true"><use href="#arrow"/></svg></button>
+    <div id="evaFilms"><button id="labCustom" aria-haspopup="dialog">Custom Flight</button><button id="evaDirector">Director replay</button><button id="evaPrevious" hidden>Last run</button><button id="evaImport">Load replay</button></div>
+    <input type="file" id="evaFile" hidden accept=".json,application/json">
+    <div id="evaLoadError" role="status"></div>
+  </div>
+  <div id="flights"><div id="catalog">
+    <div id="metrics" role="radiogroup" aria-label="Black hole">
+      <button role="radio" data-metric="schwarzschild" aria-controls="modes"><svg aria-hidden="true" class="icon"><use href="#sphere"/></svg>Schwarzschild</button>
+      <button role="radio" data-metric="kerr" aria-controls="modes"><svg aria-hidden="true" class="icon"><use href="#spin"/></svg>Kerr · a* 0.90</button>
+    </div>
+    <div id="modes" role="radiogroup" aria-label="Starting distance and camera"></div>
+  </div>
   <div class="choice">
     <button id="start" class="playgroup" aria-describedby="selection"><span class="round"><svg class="icon"><use href="#play"/></svg></span>Play</button>
     <div id="selection" aria-live="polite" aria-atomic="true">
@@ -53,15 +100,26 @@
       <div id="notice"></div>
     </div>
   </div>
+  </div>
 </section>
 <section id="paused" aria-label="Paused">
+  <div id="evaPauseMenu" hidden>
+    <span id="evaSession"></span>
+    <button id="evaCheckpoint">Restore checkpoint</button>
+    <button id="evaSave">Save replay</button>
+    <select id="evaChapters" aria-label="Replay chapters"></select>
+  </div>
   <input id="seek" type="range" min="0" step="any" value="0" aria-label="Playback position">
   <div class="line">
     <div class="tools">
       <button id="resume" class="playgroup"><span class="round"><svg class="icon"><use href="#play"/></svg></span>Resume</button>
       <button id="restart" aria-label="Restart" title="Restart (R)"><svg class="icon"><use href="#again"/></svg></button>
     </div>
-    <div id="markers" aria-label="Jump to a moment"><button id="join">10 Rs</button><button id="photon">Photon sphere</button><button id="horizon">Event horizon</button></div>
+    <div id="markers" role="group" aria-label="Jump to a moment">
+      <button id="join">10 Rs</button><button id="photon">Photon sphere</button>
+      <button id="turn" hidden>Periapsis</button><button id="ergo" hidden>Ergosphere</button><button id="horizon">Event horizon</button>
+      <button id="inside" aria-keyshortcuts="I" hidden>Inside · 0.5 Rs</button>
+    </div>
     <div class="time"><span id="where"></span><span id="position">00:00</span> &nbsp;/&nbsp; <span id="length"></span></div>
   </div>
 </section>
@@ -71,6 +129,7 @@
   <div class="again">
     <button id="replay"><svg class="icon"><use href="#again"/></svg>Replay</button>
     <button id="other"><svg class="icon"><use href="#play"/></svg><span id="alternate">Cinematic View</span></button>
+    <button id="evaSaveEnd" hidden>Save replay</button>
   </div>
   <div class="credits">
     <a id="repo" href="https://github.com/jesunswu/infall" target="_blank" rel="noopener noreferrer"><svg class="icon"><use href="#github"/></svg><span id="repoText">github.com/jesunswu/infall</span></a>
@@ -85,13 +144,35 @@
     <button id="freeLook" aria-pressed="true"><svg class="icon"><use href="#pan"/></svg>Free look</button>
   </div>
   <p id="cameraNote"></p>
+  <details id="evaHelp" hidden>
+    <summary>Mission controls</summary>
+    <p>Tap a control or press E to use the highlighted part. Press 1–8 to operate a specific interlock. G catches a rail in reach.</p>
+    <p>X damps your spin. A points you toward the airlock. T fires one pulse along your current view. The suit shows distance, closing speed, fuel in m/s and the angle to the airlock.</p>
+    <p>N switches the headlamp. Y calls the ship. V flashes the wrist light. Tap the eye or press Z to hide or show the controls.</p>
+    <p>Save replay keeps your actions and camera up to this second. Choose a later chapter only in a recording or director replay.</p>
+  </details>
+  <div id="kerrOptions" hidden>
+    <label class="check"><input id="reduceMotion" type="checkbox"> Reduce motion</label>
+    <div class="choices" id="take">
+      <button id="record" aria-pressed="false"><span></span><b>Record view</b></button>
+      <button id="saveTrack" disabled>Save track · JSON</button>
+    </div>
+    <p id="recordNote" aria-live="polite"></p>
+  </div>
   <div class="label"><span id="rateTitle">Playback speed</span><output id="watchTime"></output></div>
   <div class="choices" id="rates" role="group" aria-labelledby="rateTitle"></div>
   <p id="speedNote" hidden>Pitch follows playback speed. Exports stay at 1×.</p>
   <hr>
   <div class="label">Render quality</div>
   <div class="choices" id="qualities">
-    <button data-q="auto" aria-pressed="false">Adaptive</button><button data-q="high" aria-pressed="false">High</button><button data-q="ultra" aria-pressed="true">Ultra 4K</button>
+      <button data-q="auto" aria-pressed="false">Adaptive</button><button data-q="high" aria-pressed="false">High</button><button data-q="native" aria-pressed="false">Fidelity</button><button data-q="ultra" aria-pressed="true">Ultra 4K</button>
+  </div>
+  <div id="adaptiveRate" class="rangeRow" hidden>
+    <span id="targetTitle">Playback target</span>
+    <div class="choices" role="group" aria-labelledby="targetTitle">
+      <button id="target30" aria-pressed="false">30 fps</button>
+      <button id="target60" aria-pressed="true">60 fps</button>
+    </div>
   </div>
   <p id="qualityNote"></p>
   <label class="label" for="gain">Volume <output id="level">75%</output></label>
@@ -101,6 +182,15 @@
   <div class="choices"><button id="still">4K still · PNG</button><button id="wav">Soundtrack · WAV</button></div>
   <p id="audioNote" hidden></p>
   <details id="sequence"><summary>Frame sequence &amp; export settings</summary>
+    <div id="sequenceCamera" hidden>
+      <div class="fields">
+        <label>Sequence camera<select id="sequenceView">
+          <option value="director">Director</option>
+          <option value="track" disabled>Recorded view</option>
+        </select></label>
+      </div>
+      <p id="trackHint">Stills use the current view. Sequences use the director unless you select a recording.</p>
+    </div>
     <div class="fields">
       <label>Resolution<select id="size"><option value="3840" selected>4K · 3840 × 2160</option><option value="7680">8K · 7680 × 4320</option></select></label>
       <label>Samples per frame<select id="samples"><option>4</option><option>8</option><option selected>16</option><option>32</option><option>64</option></select></label>
@@ -119,7 +209,7 @@
     <button id="cancel" class="action" hidden>Cancel export</button>
     <output role="status" id="exportMsg"></output>
   </div>
-  <p id="shortcuts">Drag or I J K L &nbsp; Look around &nbsp;&nbsp; C &nbsp; Recenter<br>[ ] &nbsp; Speed &nbsp;&nbsp; 1 &nbsp; Normal speed &nbsp;&nbsp; S &nbsp; Settings<br>Space &nbsp; Play / pause &nbsp;&nbsp; R &nbsp; Restart &nbsp;&nbsp; H &nbsp; Choose view<br>F &nbsp; Full screen &nbsp;&nbsp; M &nbsp; Mute &nbsp;&nbsp; ← → &nbsp; Skip 5 s<br>, . &nbsp; Step one frame at <span id="stepRate">60</span> fps</p>
+  <p id="shortcuts"><span id="lookKeys">Drag or I J K L &nbsp; Look around &nbsp;&nbsp; C &nbsp; Recenter</span><br>[ ] &nbsp; Speed &nbsp;&nbsp; 1 &nbsp; Normal speed &nbsp;&nbsp; S &nbsp; Settings<br>Space &nbsp; Play / pause &nbsp;&nbsp; R &nbsp; Restart &nbsp;&nbsp; H &nbsp; Choose view<br>F &nbsp; Full screen &nbsp;&nbsp; M &nbsp; Mute &nbsp;&nbsp; ← → &nbsp; Skip 5 s<br>, . &nbsp; Step one frame at <span id="stepRate">60</span> fps</p>
 </dialog>
 <dialog id="support" aria-labelledby="tipTitle">
   <header><h2 id="tipTitle">Leave a tip</h2><button id="closeTip" class="square" aria-label="Close"><svg class="icon"><use href="#closeIcon"/></svg></button></header>

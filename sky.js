@@ -128,7 +128,7 @@ function skyRandom() {
 // Each lookup texel holds a nearby star's exact unit vector, flux and colour
 // index, rather than a rasterized spot. The lensed image can resolve these
 // stars even at extreme magnification. Project across adjacent faces too.
-function skyCatalog(size, count, bright, random) {
+function skyCatalog(size, count, bright, random, catalog) {
   const faces = Array.from({length: 6}, () => new DataTexture(new Float32Array(size*size*4),size,size));
   const half = size*.5;
   const scale = bright ? .022 : .004;
@@ -138,6 +138,7 @@ function skyCatalog(size, count, bright, random) {
     const r = Math.sqrt(1-y*y), x = r*Math.cos(angle), z = r*Math.sin(angle);
     const temp = Math.floor(127*random());
     const power = bright ? .087+.91*Math.pow(random(),10) : .015+.97*Math.pow(random(),7);
+    if(catalog)catalog.push({id:k,temp,power,direction:[x,y,z].map(Math.fround)});
     for(let f=0; f<6; f++) {
       const h = f===0 ? x : f===1 ? -x : f===2 ? y : f===3 ? -y : f===4 ? z : -z;
       if(h<.54) continue;
@@ -215,8 +216,8 @@ export function createSky(renderer) {
     volume.dispose();
   }
   const faint = skyCatalog(256, 34700, false, random);
-  const bright = skyCatalog(96, 880, true, random);
-  return {
+  const catalog=[],bright = skyCatalog(96, 880, true, random,catalog);
+  return {catalog,
     uniforms: {
       skyField: {value:target.texture}, skyEncoding:encoding, skySide:{value:size},
       skyPoints:{value:faint},skyBeacons:{value:bright}

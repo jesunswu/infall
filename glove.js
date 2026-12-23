@@ -24,20 +24,26 @@ const T=(x,y,z)=>new Matrix4().makeTranslation(x*.001,y*.001,z*.001);
 const R=(x,y,z)=>new Matrix4().makeRotationFromEuler(new Euler(x,y,z,'ZYX'));
 const shift=(x,y,z,angles)=>T(x,y,z).multiply(angles).multiply(T(-x,-y,-z));
 
-function shell() {
-  const pos=[],uv=[],rig=[],grades=[],idx=[];
+function shell(eva=false) {
+  const pos=[],uv=[],rig=[],grades=[],idx=[],tailor=[];
   // Positions in mm. Unassigned weight stays on the palm.
   function vertex([x,y,z,mat,ao,a,b,f,u,v,weight=1]){
     const i=pos.length/3;
     pos.push(x*.001,y*.001,z*.001);
     grades.push(mat,ao);rig.push(a,b,f,weight);
     uv.push(u*.01,v*.01);
+    if(eva)tailor.push(x,y,0);
     return i;
   }
-  function patch(segments,steps,fn){
+  function patch(segments,steps,fn,part=0){
     const first=pos.length/3;
     for(let j=0;j<=steps;j++)for(let i=0;i<=segments;i++){
-      vertex(fn(i/segments,j/steps));
+      const id=vertex(fn(i/segments,j/steps));
+      if(part){
+        tailor[3*id]=i/segments;
+        tailor[3*id+1]=j/steps;
+        tailor[3*id+2]=part;
+      }
       if(i<segments&&j<steps){
         let k=first+j*(segments+1)+i,l=k+segments+1;
         idx.push(k,k+1,l,k+1,l+1,l);
@@ -60,7 +66,8 @@ function shell() {
     const shift= -2.6*smooth(y,30,96)*x*x;
     const sidePanel=z<-.055+.25*x;
     const shade=.81+.104*shallow*sin(1+.29*y+3*x+1.8*cos(4*theta))+.10*flex*spacing-.28*gauss(y,12,3)-.22*flex*(1-spacing);
-    return [(interpolate(widths,y)+extra+wrinkle*.66)*x, y+6*x*flex,z*d+shift,mat??(sidePanel?3:0),shade,0,0,0,theta*46,y];
+    const value=eva?shade*(.83+.17*smooth(z,-.67,.19)):shade;
+    return [(interpolate(widths,y)+extra+wrinkle*.66)*x, y+6*x*flex,z*d+shift,mat??(!eva&&sidePanel?3:0),value,0,0,0,theta*46,y];
   }
   // The palm and all four knuckles form a single indexed surface. Each
   // shared web is traversed in opposite directions by the adjacent digits.
@@ -113,7 +120,7 @@ function shell() {
     const x=boundaries[b]+(outside?(b===0?-5.9:6.25)*s:0);
     const y=(digits[k][1]+digits[l][1])*.5+(outside?-1:1.2)+(outside?-1.6:4.5)*s;
     const z=(digits[k][2]+digits[l][2])*.5+(outside?14.8:16.0)*c;
-    return [x,y,z,c<-.12?3:0,(outside?.86:.73)-.15*s,bone(k),bone(l),.5];
+    return [x,y,z,!eva&&c<-.12?3:0,(outside?.86:.73)-.15*s,bone(k),bone(l),.5];
   }
   const neighborShare=u=>.5*(1-smooth(Math.min(u,1-u),0,.44));
   function arch(i,front){
@@ -126,7 +133,7 @@ function shell() {
     const y=blend(a[1],c[1],u)-n*1.6;
     const z=blend(a[2],c[2],u)+(front?-1:1)*n*(front?4.8:7.6);
     const adjacent=Math.min(3,Math.max(0,k+(u<.5?1:-1)));
-    return [x,y,z,front?3:0,.73+n*.22,bone(k),bone(adjacent),
+    return [x,y,z,!eva&&front?3:0,.73+n*.22,bone(k),bone(adjacent),
       neighborShare(u)];
   }
   const crown=Array.from({length:80},(_,i)=>{
@@ -177,8 +184,16 @@ function shell() {
       1+66*v,seal(v,1.32+.69*sin(u*Math.PI)),8));
   }
   // Wrist cinch follows the padded palm rather than floating over it.
-  patch(56,8,(u,v)=>palm(tau*(u-.5),13+v*12+sin(tau*u)*2.3,1.9+sin(v*Math.PI),9));
-  for(const k of [0,1])patch(56,2,(u,v)=>palm(tau*(u-.5),14.25+k*8.4+v*1.2+sin(tau*u)*2.3,3.0,1));
+  if(eva){
+    patch(116,14,(u,v)=>{
+      const a=tau*(u-.5),y=12.6+v*13.9+sin(tau*u)*2.3;
+      const h=smooth(Math.min(v,1-v),0,.132);
+      return palm(a,y,-.61+h*(3.66+.31*cos(14*v)+.14*sin(11*a)),9);
+    },1);
+  }else{
+    patch(56,8,(u,v)=>palm(tau*(u-.5),13+v*12+sin(tau*u)*2.3,1.9+sin(v*Math.PI),9));
+    for(const k of [0,1])patch(56,2,(u,v)=>palm(tau*(u-.5),14.25+k*8.4+v*1.2+sin(tau*u)*2.3,3.0,1));
+  }
   // Stitched reinforcement panel, smoothly following back-of-hand folds.
   function dorsal(u,v,lift,mat){
     const margin=.12*(1-smooth(v,.02,.19))+.15*smooth(v,.86,1.);
@@ -186,16 +201,67 @@ function shell() {
     return palm(theta,31+v*36+.09*v*theta*36-5*theta*theta,
       lift+1.6*sin(v*Math.PI)*sin(u*Math.PI),mat);
   }
-  patch(28,18,(u,v)=>dorsal(u,v,1.35,1));
-  for(const edge of [0,1]){
-    patch(3,27,(u,v)=>dorsal(.02+edge*.946+u*.014,v,2.25,8));
-    patch(25,3,(u,v)=>dorsal(u,.025+edge*.921+v*.024,2.3,8));
+  if(!eva){
+    patch(28,18,(u,v)=>dorsal(u,v,1.35,1));
+    for(const edge of [0,1]){
+      patch(3,27,(u,v)=>dorsal(.02+edge*.946+u*.014,v,2.25,8));
+      patch(25,3,(u,v)=>dorsal(u,.025+edge*.921+v*.024,2.3,8));
+    }
+    for(let k=0;k<4;k++){
+      patch(5,14,(u,v)=>dorsal(.055+k*.229+u*.197,.08+.79*v,1.63+1.4*sin(u*Math.PI)*sin(v*Math.PI),0));
+    }
+  }else{
+    // Quilt the four stays onto one continuous backing. All edges turn
+    // under the panel before meeting the outer shell, including the wrist.
+    patch(62,30,(u,v)=>{
+      const d=Math.min(u,1-u,.48*v,.48*(1-v));
+      return dorsal(u,v,-1.15+3.12*smooth(d,0,.034),1);
+    },2);
+    for(let k=0;k<4;k++){
+      patch(20,25,(u,v)=>{
+        const end=Math.pow(2*v-1,6);
+        const x=.154+.231*k+(u-.5)*(.228-.043*end)+.007*sin(4*v+k);
+        const y=.082+.836*v+.013*sin(3*u+k)-.014*cos(5*v+k);
+        const d=Math.min(u,1-u,1.74*v,1.74*(1-v));
+        const edge=smooth(d,0,.13),arch=sin(u*Math.PI)*sin(v*Math.PI);
+        const roll=3.52*edge+2.28*arch+.81*sin(Math.PI*u);
+        const fold=.44*sin(21*v+1.4*k+3.37*u)+.22*cos(32*v-6*u+2*k);
+        return dorsal(x,y,1.15+roll+fold*edge,10);
+      },3);
+    }
+    // A bias-cut gusset wraps round the thenar eminence. Taper both
+    // ends below the welt and blend the grain into the first phalanx.
+    function gusset(u,v,seam=false){
+      const eye=sin(Math.PI*v),relief=sin(Math.PI*u);
+      const theta=1.886+(u-.5)*(.61+.34*eye)-.272*v;
+      const y=17+61*v-3.1*sin(.73*Math.PI*u)+1.2*relief*eye;
+      const swell=eye*(1.2+2.7*relief+.54*cos(28*v+2.34*u));
+      const fold=.51*sin(47*v-4*u+.61*sin(19*u))+.32*sin(89*v+3*u);
+      return palm(theta,y,-.94+swell+.39*fold*eye+(seam?.57:0),seam?8:0);
+    }
+    patch(18,38,(u,v)=>gusset(u,v));
+    for(const start of [.147,.864])for(let j=0;j<14;j++)
+      patch(3,4,(u,v)=>gusset(start+.015*u,.167+.046*(j+.683*v),true));
+    // Folded end of the safety keeper, bar-tacked through the webbing.
+    patch(14,24,(u,v)=>{
+      const a=-.56+.248*u+.023*sin(4*v);
+      const y=6.9+v*24.2;
+      const d=Math.min(u,1-u,1.98*v,1.98*(1-v));
+      return palm(a,y,1.1+smooth(d,0,.116)*(3.8+.92*sin(Math.PI*v)+1.02*gauss(v,.83,.12)),6);
+    },4);
+    // Asymmetric wrist gathers taper below the sewn band. Each fold
+    // varies around the circumference, even when the wrist is straight.
+    for(let j=0;j<3;j++)patch(80,10,(u,v)=>{
+      const a=tau*(u-.5);
+      const y=-10+6.68*j+6.91*v+1.14*sin(2*a+.61)+.44*cos(5*a+1.7*j);
+      const h=-.82+(4.03+.79*cos(4*a+j)+.42*sin(9*a+1.14*j))*sin(Math.PI*v)**.63;
+      return palm(a,y,h,0);
+    },9);
   }
-  for(let k=0;k<4;k++){
-    patch(5,14,(u,v)=>dorsal(.055+k*.229+u*.197,.08+.79*v,1.63+1.4*sin(u*Math.PI)*sin(v*Math.PI),0));
+  if(!eva){
+    // Dyed index tab sewn under the strap.
+    patch(7,10,(u,v)=>palm(-.51+.21*u,7+v*25,3.45+1.5*sin(Math.PI*v),6));
   }
-  // Dyed index tab sewn under the strap.
-  patch(7,10,(u,v)=>palm(-.51+.21*u,7+v*25,3.45+1.5*sin(Math.PI*v),6));
 
   for(let k=0;k<digits.length;k++){
     const [x0,y0,z0,len,w,d]=digits[k];
@@ -225,12 +291,28 @@ function shell() {
       let m=(q>.805+.027*c||c<-.19)?3:0;
       if(c<-.6&&q<.765)m=9;
       let occlusion=(.53+.4*root+.06*c)*(.85+.15*c*c)+crease*2.3;
+      if(eva&&q<.805+.027*c){
+        m=0;
+        occlusion*=.741+.259*smooth(c,-.83,.177);
+      }
       occlusion*=1.-.15*gauss(q,.793,.016);
       const second=(q>j1+.135);
       return [x,y,z,mat??m,occlusion,start+Number(second),start+Number(second)+1,second?weight2:weight1,thumb?a*w:x,thumb?q*len:y];
     }
     if(thumb){
-      patch(30,53,(u,v)=>finger((u-.5)*tau,-.151+v*1.151));
+      // Turn the thumb neck under the thenar gusset. Leave all gripping
+      // surfaces and the phalanx centres unchanged.
+      patch(30,53,(u,v)=>{
+        const q=-.151+v*1.151;
+        const p=finger((u-.5)*tau,q);
+        if(eva&&q<.052){
+          const t=(.052-q)/.203;
+          const r=Math.sqrt(Math.max(.00001,1-t*t));
+          p[0]=x0+(p[0]-x0)*r;
+          p[2]=z0+(p[2]-z0)*r;
+        }
+        return p;
+      });
     }else{
       // Knit each digit to the shared knuckle line. Shift the support
       // gradually from the palm and adjacent digits to the first phalanx.
@@ -263,6 +345,21 @@ function shell() {
       }
     }
     // Protective overcap and the moulded lip at the fingertip.
+    if(eva){
+      // Thin dorsal reinforcement, kept away from all contacting pads.
+      // The same bone pair and blend curve deform the crown and its welt.
+      for(const [base,height] of [[thumb?.122:.268,thumb?.283:.113],[thumb?.577:.528,thumb?.13:.138]]){
+        patch(22,15,(u,v)=>{
+          const rim=Math.min(u,1-u,.6*v,.6*(1-v));
+          const angle=(u-.5)*(2.14-.37*Math.pow(v*2-1,4));
+          const q=base+v*height+.007*cos(4*u+k);
+          const arch=sin(u*Math.PI)*sin(v*Math.PI);
+          return finger(angle,q,-.38+smooth(rim,0,.081)*(1.48+1.42*arch+.21*sin(15*v+4*u+k)),10);
+        },6);
+      }
+      // Expose a narrow ochre alignment thread at the index and thumb.
+      if(k===0||k===4)patch(18,3,(u,v)=>finger((u-.5)*1.99,.763+.017*v+.008*cos(3*u),1.61,7));
+    }
     patch(32,13,(u,v)=>{
       let a=(u-.5)*tau;
       const h=.778+.056*cos(a);
@@ -272,10 +369,33 @@ function shell() {
     // Slightly recessed graphite flex panels, separated by raised fabric ribs.
     for(const centre of [j1,j2]){
       const span=centre===j1?.127:.094;
+      if(eva&&!(thumb&&centre===j2)){
+        // A single folded bellows with a sewn stop at either edge. No
+        // detached rings when the fingers point directly into the light.
+        patch(23,29,(u,v)=>{
+          const a=(u-.5)*2.78;
+          const bias=.044*sin(3*a+1.32*k)+.031*cos(6*a+2*k);
+          const q=centre+(v-.5+bias)*span;
+          const relief=sin(Math.PI*v*3)**2;
+          const lift=smooth(Math.min(v,1-v,u,1-u),0,.085);
+          return finger(a,q,-.61+lift*(1.47+1.33*relief+.15*sin(3*a+15*v)),1);
+        },7);
+        continue;
+      }
       patch(16,11,(u,v)=>finger((u-.5)*2.67,centre+(v-.5)*span,.68,9));
       for(let l=0;l<3;l++)patch(16,4,(u,v)=>finger((u-.5)*2.77,centre+((l-1)*.32+(v-.5)*.21)*span,1.18+.91*sin(v*Math.PI),1));
     }
     for(const side of [-1,1]){
+      if(eva){
+        // A rolled seam shares a continuous profile, so no loose thread
+        // floats off the silhouette between two knuckles.
+        patch(8,33,(u,v)=>{
+          const turn=smooth(Math.min(v,1-v),0,.08);
+          const h=-.62+turn*(1.46+.46*gauss(u,.5,.136))*smooth(Math.min(u,1-u),0,.29);
+          return finger(side*1.56+(u-.5)*.257,thumb?.04+v*.72:.28+v*.48,h,1);
+        });
+        continue;
+      }
       patch(4,24,(u,v)=>finger(side*1.56+(u-.5)*.19,(thumb?.04+v*.72:.28+v*.48),.66+.49*sin(u*Math.PI),1));
       patch(2,26,(u,v)=>finger(side*1.56+(u-.5)*.038,(thumb?.04+v*.72:.28+v*.48),1.23,8));
     }
@@ -283,12 +403,13 @@ function shell() {
   const geometry=new BufferGeometry();
   for(const [name,data,n] of [['position',pos,3],['uv',uv,2],['rig',rig,4],['grades',grades,2]])
     geometry.setAttribute(name,new Float32BufferAttribute(data,n));
+  if(eva)geometry.setAttribute("tailor",new Float32BufferAttribute(tailor,3));
   geometry.setIndex(idx);
   geometry.computeVertexNormals();
   return geometry;
 }
 
-let shared;
+let shared,mission;
 export function makeGlove(material,side) {
   shared??=shell();
   const hand=new Mesh(shared,material);
@@ -310,6 +431,7 @@ export function makeGlove(material,side) {
       const k1=y+len*(thumb?.49:.447),k2=y+len*(thumb?.78:.722);
       const angles=[-bend,twist,turn,.088+grip*(thumb?.64:1.38)+jitter+.026*i,.064+grip*(thumb?.37:.78),thumb?.17:0];
       if(action) {
+        if(action.fixed)for(let k=0;k<6;k++)angles[k]+=(action.fixed[i][k]-angles[k])*action.fixedWeight;
         const weight=action.weight;
         if(weight>0&&(i===0||thumb)){
           const target=thumb?action.thumb:action.index;
@@ -329,5 +451,9 @@ export function makeGlove(material,side) {
       }
     }
   }
-  return {hand,pose};
+  function equipment(eva){
+    if(eva)mission??=shell(true);
+    hand.geometry=eva?mission:shared;
+  }
+  return {hand,pose,equipment};
 }
