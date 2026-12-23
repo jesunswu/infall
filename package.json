@@ -8,7 +8,8 @@
     "test": "node verifyEVA.mjs",
     "test:pose": "node verifyEVA.mjs --pose",
     "test:classic": "node validate.mjs && node physics.mjs",
-    "export": "node export.mjs"
+    "export": "node export.mjs",
+    "test:disk": "node verifyDisk.mjs"
   },
   "dependencies": {
     "three": "0.180.0"

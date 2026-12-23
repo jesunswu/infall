@@ -25,7 +25,7 @@ export function invariants(e,step=.215,lab=false){
  const {x,theta,phiIn,v,spin:a}=e, g=metricAt(x,theta,a);
  const column=k=>[-inner(g,k,[1,0,0,0]),inner(g,k,[0,0,0,1]),g[10]*k[2],g[10]*k[1]/(x*x)];
  const constants=new Matrix4().fromArray([e.u,e.e1,e.e2,e.e3].flatMap(column));
- return {constants,observer:[x,sin(theta),cos(theta),v],eventPole:[sin(phiIn),cos(phiIn),step],
+ return {constants,labFlow:!!lab,observer:[x,sin(theta),cos(theta),v],eventPole:[sin(phiIn),cos(phiIn),step],
   metric:[a,1+sqrt(1-a*a),2*(1+cos(2/3*acos(-abs(a)))),lab?6.2:a===0?6:2.320883041761887]};
 }
 export function principal(e){

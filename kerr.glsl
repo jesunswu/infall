@@ -13,7 +13,8 @@ uniform bool measure;
 #endif
 uniform vec2 viewport,offset,origin;
 uniform vec4 observer; // x, sin(theta), cos(theta), v
-uniform vec4 metric; // a, x+, min spherical photon radius, ISCO
+uniform vec4 metric; // a, x+, min spherical photon radius, inner emitting radius
+uniform bool labFlow;
 uniform mat4 constants; // future E,L,p_theta, Sigma*k^r/r^2 (affine momentum), linear in (1,-n)
 uniform vec3 eventPole; // sin(psi),cos(psi), step control
 uniform mat3 cameraAxes;
@@ -32,7 +33,7 @@ struct Ray {
 };
 struct Beam{
  vec3 dir;
- float g,escape,steps,crossings,mino;
+ float g,escape,steps,crossings;
  vec4 hit0,hit1;
  vec3 energy;
  float transmit;
@@ -93,7 +94,7 @@ float gasG(Ray r,float x,float mu){
 }
 //__GAS__
 void propagate(vec3 n, out Beam b) {
- b=Beam(vec3(0.),0.,-1.,0.,0.,0.,vec4(0.),vec4(0.),vec3(0.),1.);
+ b=Beam(vec3(0.),0.,-1.,0.,0.,vec4(0.),vec4(0.),vec3(0.),1.);
  vec4 k=constants*vec4(1.,-n);
  float E=k.x,L=k.y,T=k.z,a=metric.x, R=observer.x,s=observer.y,c=observer.z;
  if(isnan(E)||isinf(E)){b.escape=-2.;return;}
@@ -155,7 +156,6 @@ void propagate(vec3 n, out Beam b) {
 #ifdef RAY_PROBE
    if(measure)b.steps+=h*sqrt(max(0.,J2+aa*pow(abs(at(arc,.5*h).z),2.)));
 #endif
-   b.mino+=h;
    elapsedVP+=elapsed(r,arc,h);
    y=end;p=grad(arc,h);
    if(last){

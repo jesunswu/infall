@@ -25,6 +25,8 @@
 
 本作包含广义相对论光线传播和轨道计算。吸积盘等离子体、近处反射、服装形变与操作动作仍有近似。声音为主观配乐。片尾可自愿打赏，二维码在构建时生成，游戏不会连接钱包。
 
+**Orbit Lab** 的发光气体分布在 6.2 至 40 M 之间。穿盘时，部分朝向黑洞的视线会先遇到眼前的气体，因此阴影前仍然可见盘光。进入盘内缘的空腔后，远侧光线仍可绕行形成弧像。实验室使用薄发光层和稀薄的大气层，温度与不透明度采用近似模型。
+
 ### 开发
 
-使用 Node.js 22，在仓库根目录运行 `npm ci` 和 `npm run build`，将生成内容相同的 `INFALL.html` 与 `index.html`。运行 `npm test`、`npm run test:classic`、`npm run test:pose` 检查事件时序、轨道、握杆间隙和姿态连续性。批量导出请参阅 [导出说明](EXPORT.zh-CN.md)。
+使用 Node.js 22，在仓库根目录运行 `npm ci` 和 `npm run build`，将生成内容相同的 `INFALL.html` 与 `index.html`。运行 `npm test`、`npm run test:classic`、`npm run test:pose` 检查事件时序、轨道、握杆间隙和姿态连续性。安装 Chrome 后，可运行 `npm run test:disk`，对照独立 CPU 光线追踪结果检查 WebGL 吸积盘遮挡。批量导出请参阅 [导出说明](EXPORT.zh-CN.md)。
